@@ -125,7 +125,28 @@ def test_duplicate_same_mapping_deduplicates(isolated_download_stats):
     assert total(isolated_download_stats, [file(1, 100), file(1, 100)]) == 100
 
 
-@pytest.mark.parametrize('duplicate', [file(1, 100, 'v97'), file(1, 101), file(1, None)])
+def test_shared_attachment_keeps_current_owner_and_counts_only_growth(isolated_download_stats):
+    store = isolated_download_stats
+    assert total(store, [file(1, 90)]) == 90
+    shared = [file(1, 100, 'v97'), file(1, 100, 'v98')]
+    for index, releases in enumerate((shared, shared[::-1]), 1):
+        summary = observe(store, releases, now=NOW + index * 300)
+        assert summary['mod_download_counts_by_game_version'] == [
+            {'game_version_id': 'v98', 'game_version': 'v98', 'download_count': 100}]
+    assert total(store, [shared[0]], now=NOW+900) == 100
+    assert rows(store, 'mod_download_attachments')[0]['game_version_id'] == 'v97'
+    assert sum(r['download_increment'] for r in rows(store, 'mod_download_attachment_stats')) == 100
+
+
+@pytest.mark.parametrize('versions', [('v98', 'v97'), ('v97', 'v98')])
+def test_new_shared_attachment_has_stable_owner(isolated_download_stats, versions):
+    summary = observe(isolated_download_stats, [file(1, 50, v) for v in versions])
+    assert summary['mod_download_counts_by_game_version'] == [
+        {'game_version_id': 'v97', 'game_version': 'v97', 'download_count': 50}]
+
+
+@pytest.mark.parametrize('duplicate', [file(1, 100, name='different'), file(1, 101, 'v97'),
+                                       file(1, 101), file(1, None)])
 def test_conflicting_current_mapping_rolls_back_all(isolated_download_stats, duplicate):
     store = isolated_download_stats
     total(store, [file(1, 90)])

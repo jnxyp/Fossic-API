@@ -59,22 +59,23 @@ def checked_count(value: int) -> int:
     return value
 
 
-def current_releases(releases: list[ModRelease] | None) -> dict[int, ModRelease]:
-    """One mapping per aid; conflicting data must never publish a partial ledger."""
-    result = {}
+def releases_by_attachment(releases: list[ModRelease] | None) -> dict[int, dict[str, ModRelease]]:
+    """Group compatible versions without changing the public release list."""
+    grouped: dict[int, dict[str, ModRelease]] = {}
     for release in releases or []:
         aid = release.attachment_id
         if type(aid) is not int or aid <= 0:
             raise ValueError('Invalid attachment ID')
-        previous = result.get(aid)
-        if previous is not None and (
-            previous.game_version_id != release.game_version_id
-            or previous.game_version != release.game_version
-            or previous.download_count != release.download_count
-        ):
-            raise ValueError('Conflicting attachment mapping or count')
-        result[aid] = release
-    return result
+        version = release.game_version_id
+        if not version:
+            raise ValueError('Missing attachment game version')
+        versions = grouped.setdefault(aid, {})
+        if versions and next(iter(versions.values())).download_count != release.download_count:
+            raise ValueError('Conflicting attachment count')
+        if version in versions and versions[version].game_version != release.game_version:
+            raise ValueError('Conflicting attachment version name')
+        versions[version] = release
+    return grouped
 
 
 def get_stats_period(now: int) -> tuple[int, int]:
@@ -164,7 +165,9 @@ class DownloadStatsStore:
             yield from connection.execute(
                 f'SELECT * FROM {table} WHERE tid IN ({placeholders})', batch)
 
-    def apply_observations(self, connection, mods: list[ModInfoTypes], *, now: int) -> None:
+    def apply_observations(self, connection, mods: list[ModInfoTypes], *, now: int) -> dict[int, int]:
+        """Record each attachment once and return current visible counts by thread."""
+        displayed = {}
         tids = [mod.thread_meta.tid for mod in mods]
         if len(set(tids)) != len(tids):
             raise ValueError('Duplicate Mod thread ID')
@@ -181,14 +184,18 @@ class DownloadStatsStore:
                 ON CONFLICT(tid) DO UPDATE SET last_observed_at=excluded.last_observed_at""",
                 (tid, total, now, now))
             # No source reads for historical files: only current registered releases are observed.
-            for aid, release in current_releases(mod.mod_releases).items():
+            displayed[tid] = 0
+            for aid, versions in releases_by_attachment(mod.mod_releases).items():
+                previous = ledger.get((tid, aid))
+                # Keep the existing bucket while compatible. New assignments must not
+                # depend on release order; version IDs are opaque, not semantic versions.
+                owner = previous['game_version_id'] if previous else None
+                release = versions[owner if owner in versions else min(versions)]
                 count = release.download_count
                 if count is None or type(count) is not int or count < 0:
                     continue
                 checked_count(count)
-                if not release.game_version_id:
-                    raise ValueError('Missing attachment game version')
-                previous = ledger.get((tid, aid))
+                displayed[tid] += count
                 old = previous['counted_download_count'] if previous else 0
                 delta = max(0, count - old)
                 total = checked_count(total + delta)
@@ -218,6 +225,7 @@ class DownloadStatsStore:
                     (tid, aid, period_start, period_end, delta, now, now))
             connection.execute('UPDATE mod_download_totals SET total_download_count=? WHERE tid=?',
                                (total, tid))
+        return displayed
 
     def get_mod_summaries(self, connection, tids: list[int]) -> dict[int, dict]:
         totals = {row['tid']: checked_count(row['total_download_count'])

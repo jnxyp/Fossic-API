@@ -13,8 +13,8 @@ import cache
 import main
 from cache import SnapshotCache, Snapshot
 from download_stats import DownloadStatsStore
-from tables import ForumAttachment, ForumTypeOptionVar
-from test_mods_integration import session
+from tables import ForumAttachment, ForumTypeOption, ForumTypeOptionVar
+from test_mods_integration import rules, session
 
 
 def test_requests_use_encoded_snapshot_without_sql_or_encoding(session, monkeypatch):
@@ -179,6 +179,29 @@ def assert_reconciles(item):
                 if r['download_count'] is not None and r['download_count'] >= 0}
     assert sum(releases.values()) + item['mod_excluded_download_count'] == item['mod_download_count']
     assert 'mod_download_counts_by_game_version' not in item
+
+
+def test_shared_attachment_publishes_both_views_without_double_counting(session):
+    manager = SnapshotCache()
+    source = ForumAttachment(aid=123, tid=1, downloads=100, tableid=0)
+    session.add(source)
+    session.commit()
+    assert manager.refresh(session)['mods']
+    session.get(ForumTypeOption, 9).rules = rules('modVersion_098x=0.98\r\nmodVersion_0985x=0.985')
+    versions = ['modVersion_0985x', 'modVersion_098x']
+    session.get(ForumTypeOptionVar, (1, 1, 46, 39)).value = json.dumps([
+        {'aid': 123, 'gameVersion': version, 'modVersion': '1.2'} for version in versions])
+    for count, excluded in [(110, 0), (90, 20)]:
+        source.downloads = count
+        session.commit()
+        assert manager.refresh(session)['mods']
+        for view in ('mods', 'mods_all'):
+            items = json.loads(manager.get_response('mods', view))
+            item = next(m for m in items if m['thread_meta']['tid'] == 1)
+            assert [r['game_version_id'] for r in item['mod_releases']] == versions
+            assert [r['download_count'] for r in item['mod_releases']] == [count, count]
+            assert (item['mod_download_count'], item['mod_excluded_download_count']) == (110, excluded)
+            assert_reconciles(item)
 
 
 def test_frozen_removed_file_new_file_and_reentry(session, monkeypatch):

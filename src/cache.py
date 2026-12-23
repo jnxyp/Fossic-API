@@ -14,7 +14,7 @@ from sqlmodel import Session
 
 from config import CONFIG
 from dao import ModDAO
-from download_stats import DownloadStatsStore, checked_count, current_releases
+from download_stats import DownloadStatsStore, checked_count
 from db import get_session_sync
 from models import ModInfoTypes, GameInfo
 from mod_recommendation import calculate_recommendation_score
@@ -88,16 +88,14 @@ class SnapshotCache:
             indexed_at = observe_index_times(connection,
                 [m.thread_meta.tid for m in source_mods],
                 [m.thread_meta.tid for m in formal_mods], now=now)
-            self.stats_store.apply_observations(connection, source_mods, now=now)
+            displayed = self.stats_store.apply_observations(connection, source_mods, now=now)
             summaries = self.stats_store.get_mod_summaries(
                 connection, [mod.thread_meta.tid for mod in source_mods])
             mods = []
             for mod in source_mods:
-                summary = summaries[mod.thread_meta.tid]
-                releases = current_releases(mod.mod_releases).values()
-                displayed = sum(r.download_count for r in releases
-                    if type(r.download_count) is int and r.download_count >= 0)
-                excluded = checked_count(summary['mod_download_count'] - displayed)
+                tid = mod.thread_meta.tid
+                summary = summaries[tid]
+                excluded = checked_count(summary['mod_download_count'] - displayed[tid])
                 # Validate the complete updated model: model_copy(update=...) skips validation.
                 # Version breakdowns stay internal to the statistics ledger.
                 rating = ratings.get(mod.thread_meta.tid)
