@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "entries": [
+    {
+      "entryKey": "main",
+      "name": "星图 \"Ω\" \\ &quot; 🌠",
+      "source": "translation",
+      "authors": [
+        {
+          "uid": 2,
+          "note": "当前维护者"
+        },
+        {
+          "text": "外部作者",
+          "note": "原作者"
+        },
+        {
+          "uid": 4000000000,
+          "note": "模拟失效账号"
+        }
+      ],
+      "translators": [],
+      "dependencies": [
+        {
+          "refId": "MagicLib",
+          "note": ">= 2"
+        },
+        {
+          "text": "前置名称",
+          "note": "站外"
+        }
+      ],
+      "conflicts": [
+        {
+          "refId": "Other",
+          "note": "仅旧版"
+        },
+        {
+          "text": "手填名称",
+          "note": "不推断链接"
+        }
+      ],
+      "followMainAi": false,
+      "aiDeclaration": {
+        "status": "yes",
+        "code": "assisted",
+        "art": "full",
+        "audio": "none",
+        "text": "none"
+      },
+      "followMainDirectDownload": false,
+      "allowDirectDownload": true,
+      "gameVersions": [
+        "modVersion_098x",
+        "modVersion_0985x"
+      ],
+      "updateMode": "manual",
+      "modId": "Atlas",
+      "description": "中文\n\n第二段 <文本> & \\n",
+      "modType": "utility",
+      "language": "chinese",
+      "safeRemoval": true,
+      "files": [
+        {
+          "aid": 102,
+          "hidden": true,
+          "version": "1",
+          "gameVersions": [
+            "modVersion_098x",
+            "modVersion_0985x"
+          ]
+        },
+        {
+          "aid": 103,
+          "hidden": true,
+          "version": "2",
+          "gameVersions": [
+            "modVersion_098x"
+          ]
+        }
+      ],
+      "nameEn": "Atlas",
+      "sourceUrl": "https://example.org/atlas",
+      "authorization": "允许转载",
+      "updateDate": "2026-12-01"
+    }
+  ]
+}

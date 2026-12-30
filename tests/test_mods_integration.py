@@ -78,6 +78,21 @@ def test_dao_models_and_existing_filters(session):
     assert mods[2].mod_releases is None
 
 
+@pytest.mark.parametrize('value, expected', [
+    ('lw_lazylib\tMagicLib', ['LazyLib', 'MagicLib']),
+    ('MagicLib lw_lazylib', ['LazyLib', 'MagicLib']),
+    ('  MagicLib\t\tothers \r\n lw_lazylib  MagicLib ', ['LazyLib', 'MagicLib']),
+    ('MagicLib', ['MagicLib']),
+    ('', []),
+    (' \t ', []),
+])
+def test_dependency_checkbox_whitespace(session, value, expected):
+    session.get(ForumTypeOption, 19).rules = rules('lw_lazylib=LazyLib\r\nMagicLib=MagicLib\r\nothers=其它')
+    session.add(ForumTypeOptionVar(sortid=1, tid=1, fid=46, optionid=19, expiration=0, value=value))
+    session.commit()
+    assert ModDAO(session).get_all_mods()[0].mod_dependency_names == expected
+
+
 @pytest.mark.parametrize('value', ['', '0', '2', 'true', 'yes', 'unknown', '1'])
 def test_direct_download_choices(session, value):
     option = session.get(ForumTypeOptionVar, (1, 1, 46, 42))
@@ -351,3 +366,13 @@ def test_recommendation_openapi_schema():
         assert field['type'] == 'number' and field['minimum'] == 0
         assert '15' in field['description']
     assert 'mod_recommendation_score' not in schema['GameInfo']['properties']
+
+
+@pytest.mark.parametrize('value', ['', ' ', '[]', 'broken', 'null'])
+def test_mod_release_data_prevents_legacy_downloads(session, value):
+    session.add(ForumTypeOption(optionid=50, identifier='releaseData', title='releaseData', type='textarea', rules=''))
+    session.add(ForumTypeOptionVar(sortid=1, tid=1, fid=46, optionid=50, expiration=0, value=value))
+    session.commit()
+    mod = ModDAO(session).get_all_mods()[0]
+    assert mod.mod_allow_direct_download is (value == '')
+    assert (mod.mod_releases is not None) is (value == '')
