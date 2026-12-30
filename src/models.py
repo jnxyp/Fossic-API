@@ -184,6 +184,8 @@ class GameRelease(SQLModel):
 
 
 class GameInfo(SQLModel):
+    game_download_count: int = Field(default=0, ge=0, strict=True)
+    game_excluded_download_count: int = Field(default=0, ge=0, strict=True)
     game_release_name: str | None = None
     game_release_version: str | None = None
     game_author_names: list[str] = []

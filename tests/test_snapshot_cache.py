@@ -183,7 +183,7 @@ def assert_reconciles(item):
 
 def test_shared_attachment_publishes_both_views_without_double_counting(session):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=100, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=100, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
@@ -206,7 +206,7 @@ def test_shared_attachment_publishes_both_views_without_double_counting(session)
 
 def test_frozen_removed_file_new_file_and_reentry(session, monkeypatch):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=1000, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=1000, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
@@ -228,7 +228,7 @@ def test_frozen_removed_file_new_file_and_reentry(session, monkeypatch):
     item = indexed_mod(manager)
     assert (item['mod_download_count'], item['mod_excluded_download_count']) == (1000, 1000)
     assert_reconciles(item)
-    session.add(ForumAttachment(aid=124, tid=1, downloads=700, tableid=0))
+    session.add(ForumAttachment(pid=101, aid=124, tid=1, downloads=700, tableid=0))
     session.commit()
     mapping(session, [124])
     assert manager.refresh(session)['mods']
@@ -244,7 +244,7 @@ def test_frozen_removed_file_new_file_and_reentry(session, monkeypatch):
 
 def test_source_count_regression_and_deletion_reconcile(session):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=700, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=700, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
@@ -268,7 +268,7 @@ def test_source_count_regression_and_deletion_reconcile(session):
 
 def test_encoding_failure_rolls_back_download_delta(session, monkeypatch):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=1000, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=1000, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
@@ -287,24 +287,24 @@ def test_encoding_failure_rolls_back_download_delta(session, monkeypatch):
 
 def test_negative_excluded_rejects_refresh_without_masking(session, monkeypatch):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=100, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=100, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
     old = manager.get_snapshot('mods')
     source.downloads = 110
     session.commit()
-    original = manager.stats_store.get_mod_summaries
-    def corrupted(connection, tids):
-        result = original(connection, tids)
-        result[1]['mod_download_count'] = 99
+    original = manager.stats_store.get_summaries
+    def corrupted(connection, tids, **kwargs):
+        result = original(connection, tids, **kwargs)
+        result['threads'][1]['total_count'] = 99
         return result
     with monkeypatch.context() as patch:
-        patch.setattr(manager.stats_store, 'get_mod_summaries', corrupted)
+        patch.setattr(manager.stats_store, 'get_summaries', corrupted)
         assert not manager.refresh(session)['mods']
     assert manager.get_snapshot('mods') is old
     with manager.stats_store.write_transaction() as connection:
-        assert original(connection, [1])[1]['mod_download_count'] == 100
+        assert original(connection, [1])['threads'][1]['total_count'] == 100
 
 
 def test_statistics_unavailable_keeps_snapshot_and_games_refresh(session, monkeypatch):
@@ -329,7 +329,7 @@ def test_startup_requires_statistics_initialization(monkeypatch):
 
 def test_commit_without_publication_is_safe_on_next_refresh(session):
     manager = SnapshotCache()
-    session.add(ForumAttachment(aid=123, tid=1, downloads=100, tableid=0))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=100, tableid=0))
     session.commit()
     # Fetch commits the ledger, but deliberately do not publish its snapshot.
     manager._fetch_mods(session)
@@ -353,7 +353,7 @@ def test_new_fields_openapi_and_no_statistics_route():
 
 def test_scoring_failure_rolls_back_new_contribution(session, monkeypatch):
     manager = SnapshotCache()
-    source = ForumAttachment(aid=123, tid=1, downloads=100, tableid=0)
+    source = ForumAttachment(pid=101, aid=123, tid=1, downloads=100, tableid=0)
     session.add(source)
     session.commit()
     assert manager.refresh(session)['mods']
@@ -377,7 +377,7 @@ def test_scoring_failure_rolls_back_new_contribution(session, monkeypatch):
 
 def test_modding_statistics_share_full_snapshot_without_affecting_default(session):
     manager = SnapshotCache()
-    session.add(ForumAttachment(aid=125, tid=4, downloads=500, tableid=0))
+    session.add(ForumAttachment(pid=104, aid=125, tid=4, downloads=500, tableid=0))
     session.commit()
     mapping(session, [125], tid=4)
     assert manager.refresh(session)['mods']
@@ -389,7 +389,7 @@ def test_modding_statistics_share_full_snapshot_without_affecting_default(sessio
 
 def test_version_breakdown_stays_internal(session):
     manager = SnapshotCache()
-    session.add(ForumAttachment(aid=123, tid=1, downloads=1000, tableid=0))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=1000, tableid=0))
     session.commit()
     assert manager.refresh(session)['mods']
     with manager.stats_store.write_transaction() as connection:

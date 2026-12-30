@@ -14,11 +14,12 @@ from sqlmodel import Session
 
 from config import CONFIG
 from dao import ModDAO
-from download_stats import DownloadStatsStore, checked_count
+from download_stats import DownloadStatsStore, active_tids, checked_count
+from release_observations import observations, update_time
 from db import get_session_sync
 from models import ModInfoTypes, GameInfo
-from mod_recommendation import calculate_recommendation_score
-from mod_index_time import observe_index_times
+from mod_recommendation import calculate_recommendation_score, entry_score
+from mod_index_time import observe_entry_index_times
 from ratings import read_rating_snapshot
 import log
 
@@ -71,6 +72,61 @@ class SnapshotCache:
             'games': Snapshot(MappingProxyType({'games': b'[]'})),
         }
 
+    def _collect(self, connection, dao, models, kind, now):
+        releases = getattr(dao, 'releases', {})
+        batch = observations(models, releases, kind)
+        active = active_tids(connection, kind, batch, writing=True)
+        batch = {tid: item for tid, item in batch.items() if tid in active}
+        models = [m for m in models if m.thread_meta.tid in active]
+        new_files = set()
+        current = self.stats_store.apply_observations(connection, list(batch.values()),
+                                                      kind=kind, now=now, new_files=new_files)
+        # Even a malformed provider cannot publish a count we declined to observe.
+        for model in models:
+            for file in getattr(model, kind+'_releases') or []:
+                if (model.thread_meta.tid, file.attachment_id) not in current:
+                    file.download_count = file.download_url = None
+        keys = [(tid, key) for tid, item in batch.items() for key in item.entries]
+        totals = self.stats_store.get_summaries(connection, list(batch), kind=kind,
+                                               current=current, entries=keys)
+        by_tid = {m.thread_meta.tid: m for m in models}
+        indexed = {}
+        if kind == 'mod':
+            formal = [tid for tid, item in batch.items() if item.entries and
+                      (by_tid[tid].thread_meta.fid if tid in by_tid else dao.threads[tid].fid)
+                      not in CONFIG['fossic']['modding_fids']]
+            indexed = observe_entry_index_times(connection,
+                {tid: item.entries for tid, item in batch.items()}, formal, now=now)
+        stats = {}
+        for tid, key in keys:
+            row = dict(totals['entries'][tid, key], tid=tid, entry_key=key, is_primary=key == 'main')
+            stats[tid, key] = row
+            if tid in releases:
+                release = releases[tid]
+                row['source'] = release.entries[key]['source']
+                row['update_at'] = update_time(connection, kind, tid, key, release, now, new_files)
+                if (kind == 'mod' and key == 'main' and tid in by_tid and not release.entries[key]['files']
+                        and row['update_at'] is None):
+                    row['update_at'] = by_tid[tid].mod_update_date
+            elif kind == 'mod':
+                row['source'] = by_tid[tid].mod_info_type.value
+                row['update_at'] = by_tid[tid].mod_update_date
+            if kind == 'mod':
+                row['indexed_at'] = indexed[tid, key]
+                if tid in releases:
+                    row['recommendation_score'] = entry_score(row['total_count'], row['update_at'], now=now)
+        return models, totals, stats
+
+    @staticmethod
+    def _report(totals, stats):
+        # Internal shared snapshot for entry projections, never an HTTP write surface.
+        # Isolated owners retain history but have no live metadata or recommendation.
+        rows = list(stats.values())
+        rows.extend(dict(counts, tid=tid, entry_key=key, is_primary=key == 'main', frozen=True)
+                    for (tid, key), counts in totals['entries'].items() if (tid, key) not in stats)
+        return _encode(dict(threads=totals['threads'], entries=rows,
+                            unallocated=totals['unallocated']))
+
     def _fetch_mods(self, session: Session):
         dao = ModDAO(session)
         source_mods = MODS.validate_python(dao.get_all_mods())
@@ -81,49 +137,66 @@ class SnapshotCache:
             'mod_categories': dao.get_mod_categories(),
         }
         ratings = read_rating_snapshot(session, [m.thread_meta.tid for m in source_mods])
-        formal_mods = [m for m in source_mods
-                       if m.thread_meta.fid not in CONFIG['fossic']['modding_fids']]
         now = int(time.time())
         with self.stats_store.write_transaction() as connection:
-            indexed_at = observe_index_times(connection,
-                [m.thread_meta.tid for m in source_mods],
-                [m.thread_meta.tid for m in formal_mods], now=now)
-            displayed = self.stats_store.apply_observations(connection, source_mods, now=now)
-            summaries = self.stats_store.get_mod_summaries(
-                connection, [mod.thread_meta.tid for mod in source_mods])
+            source_mods, totals, stats = self._collect(connection, dao, source_mods, 'mod', now)
             mods = []
             for mod in source_mods:
                 tid = mod.thread_meta.tid
-                summary = summaries[tid]
-                excluded = checked_count(summary['mod_download_count'] - displayed[tid])
-                # Validate the complete updated model: model_copy(update=...) skips validation.
-                # Version breakdowns stay internal to the statistics ledger.
-                rating = ratings.get(mod.thread_meta.tid)
+                summary = totals['threads'][tid]
+                main = stats.get((tid, 'main'))
+                rating = ratings.get(tid)
+                # Legacy clients see only representable files. Their E includes omitted items.
+                displayed = {r.attachment_id: r.download_count for r in mod.mod_releases or []
+                             if r.download_count is not None}
                 enriched = mod.__class__.model_validate({**mod.model_dump(),
+                    # v1 clients reject null English names, including on original works.
+                    'mod_name_en': mod.mod_name_en or '',
                     'mod_rating': None if rating is None else {
                         'score': rating['score'], 'count': rating['rating_count']},
-                    'mod_indexed_at': indexed_at[mod.thread_meta.tid],
-                    'mod_download_count': summary['mod_download_count'],
-                    'mod_excluded_download_count': excluded})
-                score = calculate_recommendation_score(enriched, now=now)
+                    'mod_indexed_at': main['indexed_at'] if main else None,
+                    'mod_update_date': (main['update_at'] or -1) if main else mod.mod_update_date,
+                    'mod_download_count': summary['total_count'],
+                    'mod_excluded_download_count': checked_count(summary['total_count'] - sum(displayed.values()))})
+                if main is None:
+                    score = 0.0
+                elif 'recommendation_score' in main:
+                    score = main['recommendation_score']
+                else:
+                    score = main['recommendation_score'] = calculate_recommendation_score(enriched, now=now)
                 if not math.isfinite(score) or score < 0:
                     raise ValueError('Invalid Mod recommendation score')
                 mods.append(enriched.model_copy(update={'mod_recommendation_score': score}))
             responses = {
+                'entry_stats': self._report(totals, stats),
                 'mods_all': MODS.dump_json(mods, warnings='error'),
                 'mods': MODS.dump_json([m for m in mods
                     if m.thread_meta.fid not in CONFIG['fossic']['modding_fids']], warnings='error'),
                 **{key: _encode(value) for key, value in metadata.items()},
             }
             snapshot = Snapshot(MappingProxyType(responses), len(mods), now)
-        # Commit precedes publication; any encoding/validation failure rolls back the ledger.
         return snapshot
 
     def _fetch_games(self, session: Session):
         from game_releases import GameDAO
-        games = GameDAO(session).get_all_games()
-        body = GAMES.dump_json(GAMES.validate_python(games), warnings='error')
-        return Snapshot(MappingProxyType({'games': body}), len(games), int(time.time()))
+        dao = GameDAO(session)
+        games = GAMES.validate_python(dao.get_all_games())
+        now = int(time.time())
+        if not games:
+            return Snapshot(MappingProxyType({'games': b'[]',
+                'entry_stats': b'{"threads":{},"entries":[],"unallocated":{}}'}), 0, now)
+        with self.stats_store.write_transaction() as connection:
+            games, totals, stats = self._collect(connection, dao, games, 'game', now)
+            for game in games:
+                tid = game.thread_meta.tid
+                game.game_download_count = totals['threads'][tid]['total_count']
+                displayed = {r.attachment_id: r.download_count for r in game.game_releases or []
+                             if r.download_count is not None}
+                game.game_excluded_download_count = checked_count(game.game_download_count - sum(displayed.values()))
+            responses = {'games': GAMES.dump_json(games, warnings='error'),
+                         'entry_stats': self._report(totals, stats)}
+            snapshot = Snapshot(MappingProxyType(responses), len(games), now)
+        return snapshot
 
     def refresh(self, session: Session | None = None) -> dict[str, bool]:
         result = {}

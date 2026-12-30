@@ -3,7 +3,7 @@ import re
 from sqlmodel import select, col
 from dao import BaseDAO
 from models import GameRelease, GameInfo, ThreadMeta, ThreadFeaturedLevel
-from release_data import non_legacy_tids
+from release_observations import load_releases, member_names, display_names
 from mod_releases import decode_discuz_json
 from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar
 from attachments import populate_attachment_metadata
@@ -80,10 +80,12 @@ class GameDAO(BaseDAO):
                 'releaseData', 'gameReleaseInfoMapping', 'gameAllowDirectDownload', 'gameReleaseAuthor',
                 'gameReleaseName', 'gameReleaseVersion']))
             .order_by(col(ForumThread.tid).desc()))
+        if CONFIG['fossic']['release_data_only']:
+            statement = statement.where(col(ForumTypeOption.identifier).notin_(
+                ['gameReleaseInfoMapping', 'gameAllowDirectDownload']))
         results = self.session.exec(statement).all()
-        non_legacy = non_legacy_tids(
-            (thread.tid, row.value) for thread, option, row in results if option.identifier == 'releaseData'
-        )
+        self.releases = load_releases(self.session, results, 'game')
+        names = member_names(self.session, self.releases)
         games = {}
         for thread, option, value in results:
             if thread.tid not in games:
@@ -93,7 +95,7 @@ class GameDAO(BaseDAO):
                         featured_level=ThreadFeaturedLevel.from_digest(thread.digest),
                         views=thread.views))
             game = games[thread.tid]
-            if thread.tid in non_legacy and option.identifier in ('gameReleaseInfoMapping', 'gameAllowDirectDownload'):
+            if thread.tid in self.releases and option.identifier in ('gameReleaseInfoMapping', 'gameAllowDirectDownload'):
                 continue
             if option.identifier == 'gameReleaseInfoMapping':
                 game.game_releases = parse_game_releases(value.value, thread.tid)
@@ -110,8 +112,17 @@ class GameDAO(BaseDAO):
                     game.game_allow_direct_download = choices.get(value.value) == '是'
                 except (ValueError, TypeError, KeyError, AttributeError):
                     logger.warning('帖子 %s gameAllowDirectDownload 选项无效，默认关闭', thread.tid)
+        for tid, release in self.releases.items():
+            if 'main' in release.entries:
+                main = release.entries['main']
+                game = games[tid]
+                game.game_release_name = main['name']
+                game.game_author_names = display_names(main['authors'], names)
+                game.game_allow_direct_download = main['allowDirectDownload']
+                game.game_releases = list(release.game_main())
         result = list(games.values())
         populate_attachment_metadata(self.session,
-            ((game.thread_meta.tid, game.game_releases or [], game.game_allow_direct_download) for game in result),
+            ((game.thread_meta.tid, game.game_releases or [], game.game_allow_direct_download)
+             for game in result if game.thread_meta.tid not in self.releases),
             'gamedownload')
         return result

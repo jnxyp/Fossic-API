@@ -18,6 +18,7 @@ class FossicConfig(TypedDict):
     mod_fids: set[int]
     modding_fids: set[int]
     game_fids: set[int]
+    release_data_only: bool
 
 
 class CacheConfig(TypedDict):
@@ -55,6 +56,7 @@ CONFIG: AppConfig = {
         "mod_fids": {46, 60, 78},
         "modding_fids": {71},
         "game_fids": {39},
+        "release_data_only": getenv("RELEASE_DATA_ONLY", "false").lower() == "true",
     },
     "download_stats": {
         "db_path": getenv("DOWNLOAD_STATS_DB_PATH", "data/download-stats.sqlite3"),
