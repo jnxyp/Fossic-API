@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "entries": [
+    {
+      "entryKey": "main",
+      "name": "星图 \"Ω\" \\ &quot; 🌠",
+      "source": "original",
+      "authors": [
+        {
+          "uid": 2,
+          "note": "当前维护者"
+        },
+        {
+          "text": "外部作者",
+          "note": "原作者"
+        },
+        {
+          "uid": 4000000000,
+          "note": "模拟失效账号"
+        }
+      ],
+      "translators": [],
+      "dependencies": [],
+      "conflicts": [
+        {
+          "refId": "Other",
+          "note": "仅旧版"
+        },
+        {
+          "text": "手填名称",
+          "note": "不推断链接"
+        }
+      ],
+      "followMainAi": false,
+      "aiDeclaration": {
+        "status": "no",
+        "code": "none",
+        "art": "none",
+        "audio": "none",
+        "text": "none"
+      },
+      "followMainDirectDownload": false,
+      "allowDirectDownload": false,
+      "gameVersions": [
+        "0.98"
+      ],
+      "updateMode": "auto",
+      "modId": "Atlas",
+      "description": "中文\n\n第二段 <文本> & \\n",
+      "modType": "utility",
+      "language": "chinese",
+      "safeRemoval": true,
+      "files": [
+        {
+          "aid": 101,
+          "version": "v1",
+          "displayName": "主包",
+          "gameVersions": [
+            "modVersion_098x",
+            "modVersion_0985x"
+          ]
+        }
+      ]
+    }
+  ]
+}

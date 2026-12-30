@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "entries": [
+    {
+      "entryKey": "main",
+      "name": "星图 \"Ω\" \\ &quot; 🌠",
+      "source": "original",
+      "authors": [
+        {
+          "uid": 2,
+          "note": "当前维护者"
+        },
+        {
+          "text": "外部作者",
+          "note": "原作者"
+        },
+        {
+          "uid": 4000000000,
+          "note": "模拟失效账号"
+        }
+      ],
+      "translators": [],
+      "dependencies": [],
+      "conflicts": [
+        {
+          "refId": "Other",
+          "note": "仅旧版"
+        },
+        {
+          "text": "手填名称",
+          "note": "不推断链接"
+        }
+      ],
+      "followMainAi": false,
+      "aiDeclaration": {
+        "status": "undeclared",
+        "code": "none",
+        "art": "none",
+        "audio": "none",
+        "text": "none"
+      },
+      "followMainDirectDownload": false,
+      "allowDirectDownload": false,
+      "gameVersions": [
+        "modVersion_098x",
+        "modVersion_0985x"
+      ],
+      "updateMode": "auto",
+      "resourceType": "base",
+      "stability": "stable",
+      "installation": {
+        "method": "standalone",
+        "launch": "start",
+        "scope": "游戏目录",
+        "restore": "保留原目录",
+        "network": "离线",
+        "outsideWrites": "无"
+      },
+      "files": [
+        {
+          "aid": 201,
+          "hidden": false,
+          "version": "1.2.5",
+          "displayName": "完整包",
+          "language": "zh-Hans",
+          "format": "zip",
+          "purpose": "full",
+          "compatibilities": [
+            {
+              "gameVersion": "modVersion_098x",
+              "build": "0.98a-RC8",
+              "platform": "windows",
+              "arch": "x86_64",
+              "jdk": "17",
+              "bundledRuntime": "yes",
+              "translationLimit": "需匹配同版汉化"
+            },
+            {
+              "gameVersion": "modVersion_098x",
+              "build": "0.98a-RC8",
+              "platform": "android",
+              "arch": "arm64",
+              "jdk": "unknown",
+              "bundledRuntime": "unknown",
+              "translationLimit": "需匹配同版汉化"
+            },
+            {
+              "gameVersion": "modVersion_0985x",
+              "build": "0.985-RC10",
+              "platform": "other",
+              "arch": "x86_64",
+              "jdk": "17",
+              "bundledRuntime": "yes",
+              "translationLimit": "需匹配同版汉化",
+              "platformNote": "自定义平台"
+            }
+          ]
+        },
+        {
+          "aid": 202,
+          "hidden": false,
+          "version": "1.2.5",
+          "displayName": "附加包",
+          "language": "zh-Hans",
+          "format": "zip",
+          "purpose": "addon",
+          "compatibilities": [
+            {
+              "gameVersion": "modVersion_098x",
+              "build": "0.98a-RC8",
+              "platform": "windows",
+              "arch": "x86_64",
+              "jdk": "17",
+              "bundledRuntime": "yes",
+              "translationLimit": "需匹配同版汉化"
+            },
+            {
+              "gameVersion": "modVersion_098x",
+              "build": "0.98a-RC8",
+              "platform": "android",
+              "arch": "arm64",
+              "jdk": "unknown",
+              "bundledRuntime": "unknown",
+              "translationLimit": "需匹配同版汉化"
+            },
+            {
+              "gameVersion": "modVersion_0985x",
+              "build": "0.985-RC10",
+              "platform": "other",
+              "arch": "x86_64",
+              "jdk": "17",
+              "bundledRuntime": "yes",
+              "translationLimit": "需匹配同版汉化",
+              "platformNote": "自定义平台"
+            }
+          ],
+          "requiresPackage": {
+            "aid": 201
+          }
+        }
+      ]
+    }
+  ]
+}

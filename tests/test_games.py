@@ -222,3 +222,13 @@ def test_optional_release_fields(games, value):
     assert game.thread_meta.title=='游戏 (中文) "测试"'
     assert game.game_releases[0].game_version=='0.98'
     assert game.game_releases[0].release_version=='v2026.10.15'
+
+
+@pytest.mark.parametrize('value', ['', ' ', '[]', 'broken', 'null'])
+def test_game_release_data_prevents_legacy_downloads(games, value):
+    games.add(ForumTypeOption(optionid=150, identifier='releaseData', title='releaseData', type='textarea', rules=''))
+    games.add(ForumTypeOptionVar(sortid=9, tid=20, fid=39, optionid=150, expiration=0, value=value))
+    games.commit()
+    game = GameDAO(games).get_all_games()[0]
+    assert game.game_allow_direct_download is (value == '')
+    assert (game.game_releases is not None) is (value == '')

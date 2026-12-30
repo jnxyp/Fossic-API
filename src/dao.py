@@ -7,6 +7,7 @@ from config import CONFIG
 from db import get_session_sync
 import log
 from models import ModInfoOriginal, ModInfoReposted, ModInfoTranslated, ModInfoType, ModInfoTypes, ThreadFeaturedLevel
+from release_data import non_legacy_tids
 from mod_releases import parse_mod_releases
 from mod_ai_declaration import parse_mod_ai_declaration, is_public_ai_option
 from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment
@@ -59,6 +60,11 @@ class ModDAO(BaseDAO):
 
         results = self.session.exec(statement).all()
 
+        # Select the source before processing any legacy rows, regardless of SQL ordering.
+        non_legacy = non_legacy_tids(
+            (row.tid, row.value) for option, row, thread in results
+            if option.identifier == 'releaseData' and row.sortid == thread.sortid
+        )
         mod_info = defaultdict(dict)  # {tid: dict(ModInfo)}
         direct_download_choices = {}
         now = int(time.time())
@@ -105,6 +111,8 @@ class ModDAO(BaseDAO):
                         and is_public_ai_option(option, option_var, now)):
                     mod_info[tid]["mod_ai_declaration"] = parse_mod_ai_declaration(value, tid)
                 continue
+            if tid in non_legacy and identifier in ('modReleaseFilesMapping', 'modAllowDirectDownload'):
+                continue
             if identifier == "modReleaseFilesMapping":
                 mod_info[tid]["mod_releases"] = parse_mod_releases(value, game_versions, tid)
                 continue
@@ -146,9 +154,9 @@ class ModDAO(BaseDAO):
             if identifier == "modDependency":
                 mod_info[tid].setdefault("mod_dependency_names", set())
                 mod_names = set()
-                for id in value.split(" "):
-                    if id in mod_dependencies:
-                        name = mod_dependencies[id]
+                for dependency_id in value.split():
+                    if dependency_id in mod_dependencies:
+                        name = mod_dependencies[dependency_id]
                         if name != "其它":
                             mod_names.add(name)
                 mod_info[tid]["mod_dependency_names"] |= mod_names

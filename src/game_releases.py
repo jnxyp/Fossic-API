@@ -3,6 +3,7 @@ import re
 from sqlmodel import select, col
 from dao import BaseDAO
 from models import GameRelease, GameInfo, ThreadMeta, ThreadFeaturedLevel
+from release_data import non_legacy_tids
 from mod_releases import decode_discuz_json
 from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar
 from attachments import populate_attachment_metadata
@@ -76,11 +77,15 @@ class GameDAO(BaseDAO):
             .where(col(ForumThread.displayorder) >= 0)
             .where(col(ForumThread.fid).in_(CONFIG['fossic']['game_fids']))
             .where(col(ForumTypeOption.identifier).in_([
-                'gameReleaseInfoMapping', 'gameAllowDirectDownload', 'gameReleaseAuthor',
+                'releaseData', 'gameReleaseInfoMapping', 'gameAllowDirectDownload', 'gameReleaseAuthor',
                 'gameReleaseName', 'gameReleaseVersion']))
             .order_by(col(ForumThread.tid).desc()))
+        results = self.session.exec(statement).all()
+        non_legacy = non_legacy_tids(
+            (thread.tid, row.value) for thread, option, row in results if option.identifier == 'releaseData'
+        )
         games = {}
-        for thread, option, value in self.session.exec(statement).all():
+        for thread, option, value in results:
             if thread.tid not in games:
                 games[thread.tid] = GameInfo(game_author_names=list(STARSECTOR_AUTHOR_NAMES),
                     game_publish_urls=[get_thread_url(thread.tid)],
@@ -88,6 +93,8 @@ class GameDAO(BaseDAO):
                         featured_level=ThreadFeaturedLevel.from_digest(thread.digest),
                         views=thread.views))
             game = games[thread.tid]
+            if thread.tid in non_legacy and option.identifier in ('gameReleaseInfoMapping', 'gameAllowDirectDownload'):
+                continue
             if option.identifier == 'gameReleaseInfoMapping':
                 game.game_releases = parse_game_releases(value.value, thread.tid)
             elif option.identifier == 'gameReleaseAuthor':

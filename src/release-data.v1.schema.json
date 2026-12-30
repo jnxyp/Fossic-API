@@ -1,0 +1,1289 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Fossic releaseData v1 (strict structure)",
+    "x-gameVersions": {
+        "modVersion_0985x": "0.985",
+        "modVersion_098x": "0.98",
+        "modVersion_097x": "0.97",
+        "modVersion_096x": "0.96",
+        "modVersion_0951x": "0.95.1",
+        "modVersion_095x": "0.95",
+        "modVersion_091x": "0.9.1",
+        "modVersion_09x": "0.9",
+        "modVersion_081x": "0.8.1",
+        "modVersion_08x": "0.8",
+        "modVersion_072x": "0.7.2",
+        "modVersion_071x": "0.7.1",
+        "modVersion_07x": "0.7",
+        "modVersion_0652x": "0.65.2",
+        "modVersion_0651x": "0.65.1",
+        "modVersion_065x": "0.65",
+        "modVersion_062x": "0.62",
+        "modVersion_061x": "0.61",
+        "modVersion_06x": "0.6",
+        "modVersion_0541x": "0.54.1",
+        "modVersion_054x": "0.54"
+    },
+    "x-knownBuilds": {
+        "0.98a-RC8": "modVersion_098x",
+        "0.985-RC10": "modVersion_0985x"
+    },
+    "$defs": {
+        "person": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "uid"
+                    ],
+                    "properties": {
+                        "uid": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4294967295
+                        },
+                        "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "text"
+                    ],
+                    "properties": {
+                        "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        },
+                        "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        }
+                    }
+                }
+            ]
+        },
+        "reference": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "refId"
+                    ],
+                    "properties": {
+                        "refId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+                            "not": {
+                                "enum": [
+                                    "none",
+                                    "others"
+                                ]
+                            }
+                        },
+                        "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "text"
+                    ],
+                    "properties": {
+                        "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        },
+                        "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        }
+                    }
+                }
+            ]
+        },
+        "ai": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "status",
+                "code",
+                "art",
+                "audio",
+                "text"
+            ],
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "yes",
+                        "no"
+                    ]
+                },
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "assisted",
+                        "full"
+                    ]
+                },
+                "art": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "assisted",
+                        "full"
+                    ]
+                },
+                "audio": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "assisted",
+                        "full"
+                    ]
+                },
+                "text": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "assisted",
+                        "full"
+                    ]
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "no"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "code": {
+                                "const": "none"
+                            },
+                            "art": {
+                                "const": "none"
+                            },
+                            "audio": {
+                                "const": "none"
+                            },
+                            "text": {
+                                "const": "none"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "yes"
+                            }
+                        }
+                    },
+                    "then": {
+                        "not": {
+                            "properties": {
+                                "code": {
+                                    "const": "none"
+                                },
+                                "art": {
+                                    "const": "none"
+                                },
+                                "audio": {
+                                    "const": "none"
+                                },
+                                "text": {
+                                    "const": "none"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "environment": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "gameVersion",
+                "build",
+                "platform",
+                "arch",
+                "jdk",
+                "bundledRuntime",
+                "translationLimit"
+            ],
+            "properties": {
+                "gameVersion": {
+                    "type": "string",
+                    "enum": [
+                        "modVersion_0985x",
+                        "modVersion_098x",
+                        "modVersion_097x",
+                        "modVersion_096x",
+                        "modVersion_0951x",
+                        "modVersion_095x",
+                        "modVersion_091x",
+                        "modVersion_09x",
+                        "modVersion_081x",
+                        "modVersion_08x",
+                        "modVersion_072x",
+                        "modVersion_071x",
+                        "modVersion_07x",
+                        "modVersion_0652x",
+                        "modVersion_0651x",
+                        "modVersion_065x",
+                        "modVersion_062x",
+                        "modVersion_061x",
+                        "modVersion_06x",
+                        "modVersion_0541x",
+                        "modVersion_054x"
+                    ]
+                },
+                "build": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": [
+                        "windows",
+                        "linux",
+                        "macos",
+                        "android",
+                        "other",
+                        "unknown"
+                    ]
+                },
+                "platformNote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "arch": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "jdk": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "bundledRuntime": {
+                    "type": "string",
+                    "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                    ]
+                },
+                "translationLimit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "\\S",
+                    "x-editable": true
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "platform": {
+                                "const": "other"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "platformNote"
+                        ]
+                    },
+                    "else": {
+                        "not": {
+                            "required": [
+                                "platformNote"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "modFile": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "aid",
+                "version",
+                "gameVersions"
+            ],
+            "properties": {
+                "aid": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4294967295
+                },
+                "hidden": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "notes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "gameVersions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 21,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "modVersion_0985x",
+                            "modVersion_098x",
+                            "modVersion_097x",
+                            "modVersion_096x",
+                            "modVersion_0951x",
+                            "modVersion_095x",
+                            "modVersion_091x",
+                            "modVersion_09x",
+                            "modVersion_081x",
+                            "modVersion_08x",
+                            "modVersion_072x",
+                            "modVersion_071x",
+                            "modVersion_07x",
+                            "modVersion_0652x",
+                            "modVersion_0651x",
+                            "modVersion_065x",
+                            "modVersion_062x",
+                            "modVersion_061x",
+                            "modVersion_06x",
+                            "modVersion_0541x",
+                            "modVersion_054x"
+                        ]
+                    },
+                    "uniqueItems": true
+                }
+            }
+        },
+        "package": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "aid"
+                    ],
+                    "properties": {
+                        "aid": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4294967295
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "name",
+                        "version"
+                    ],
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        },
+                        "version": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "pattern": "\\S",
+                            "x-editable": true
+                        }
+                    }
+                }
+            ]
+        },
+        "gameFile": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "aid",
+                "version",
+                "language",
+                "format",
+                "purpose",
+                "compatibilities"
+            ],
+            "properties": {
+                "aid": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4294967295
+                },
+                "hidden": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "notes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "language": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "format": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "purpose": {
+                    "type": "string",
+                    "enum": [
+                        "full",
+                        "tool",
+                        "patch",
+                        "addon"
+                    ]
+                },
+                "requiresPackage": {
+                    "$ref": "#/$defs/package"
+                },
+                "compatibilities": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/environment"
+                    }
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "purpose": {
+                                "type": "string",
+                                "enum": [
+                                    "addon",
+                                    "patch"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "requiresPackage"
+                        ]
+                    },
+                    "else": {
+                        "not": {
+                            "required": [
+                                "requiresPackage"
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "installation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "method",
+                "launch",
+                "scope",
+                "restore",
+                "network",
+                "outsideWrites"
+            ],
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "standalone",
+                        "directory",
+                        "overwrite",
+                        "installer"
+                    ]
+                },
+                "launch": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "scope": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "restore": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "network": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "outsideWrites": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "\\S",
+                    "x-editable": true
+                }
+            }
+        },
+        "mod": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "entryKey",
+                "name",
+                "source",
+                "authors",
+                "translators",
+                "dependencies",
+                "conflicts",
+                "followMainAi",
+                "aiDeclaration",
+                "followMainDirectDownload",
+                "allowDirectDownload",
+                "gameVersions",
+                "updateMode",
+                "modId",
+                "description",
+                "modType",
+                "language",
+                "safeRemoval",
+                "files"
+            ],
+            "properties": {
+                "entryKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                    "maxLength": 64
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "notes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "original",
+                        "repost",
+                        "translation"
+                    ]
+                },
+                "sourceUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true,
+                    "format": "uri"
+                },
+                "authorization": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "authors": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "translators": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "dependencies": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "conflicts": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "followMainAi": {
+                    "type": "boolean"
+                },
+                "aiDeclaration": {
+                    "$ref": "#/$defs/ai"
+                },
+                "followMainDirectDownload": {
+                    "type": "boolean"
+                },
+                "allowDirectDownload": {
+                    "type": "boolean"
+                },
+                "gameVersions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 21,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "modVersion_0985x",
+                            "modVersion_098x",
+                            "modVersion_097x",
+                            "modVersion_096x",
+                            "modVersion_0951x",
+                            "modVersion_095x",
+                            "modVersion_091x",
+                            "modVersion_09x",
+                            "modVersion_081x",
+                            "modVersion_08x",
+                            "modVersion_072x",
+                            "modVersion_071x",
+                            "modVersion_07x",
+                            "modVersion_0652x",
+                            "modVersion_0651x",
+                            "modVersion_065x",
+                            "modVersion_062x",
+                            "modVersion_061x",
+                            "modVersion_06x",
+                            "modVersion_0541x",
+                            "modVersion_054x"
+                        ]
+                    },
+                    "uniqueItems": true
+                },
+                "updateMode": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "manual"
+                    ]
+                },
+                "updateDate": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10,
+                    "pattern": "\\S",
+                    "x-editable": true,
+                    "format": "date"
+                },
+                "modId": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+                    "not": {
+                        "enum": [
+                            "none",
+                            "others"
+                        ]
+                    }
+                },
+                "nameEn": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "modType": {
+                    "type": "string",
+                    "enum": [
+                        "library",
+                        "content",
+                        "utility",
+                        "feature_overhauls",
+                        "ui",
+                        "campaign",
+                        "megamod",
+                        "faction",
+                        "misc",
+                        "mod_extension"
+                    ]
+                },
+                "language": {
+                    "type": "string",
+                    "enum": [
+                        "chinese",
+                        "english",
+                        "other",
+                        "no_text"
+                    ]
+                },
+                "safeRemoval": {
+                    "type": "boolean"
+                },
+                "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/$defs/modFile"
+                    }
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "source": {
+                                "const": "repost"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "nameEn",
+                            "sourceUrl",
+                            "authorization"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "source": {
+                                "const": "translation"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "nameEn",
+                            "sourceUrl",
+                            "authorization"
+                        ],
+                        "properties": {
+                            "translators": {
+                                "minItems": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "updateMode": {
+                                "const": "manual"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "updateDate"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "entryKey": {
+                                "const": "main"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "followMainAi": {
+                                "const": false
+                            },
+                            "followMainDirectDownload": {
+                                "const": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "modType": {
+                                "const": "utility"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "safeRemoval": {
+                                "const": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "modType": {
+                                "const": "misc"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "safeRemoval": {
+                                "const": false
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "game": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "entryKey",
+                "name",
+                "source",
+                "authors",
+                "translators",
+                "dependencies",
+                "conflicts",
+                "followMainAi",
+                "aiDeclaration",
+                "followMainDirectDownload",
+                "allowDirectDownload",
+                "gameVersions",
+                "updateMode",
+                "resourceId",
+                "resourceType",
+                "stability",
+                "installation",
+                "files"
+            ],
+            "properties": {
+                "entryKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                    "maxLength": 64
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "notes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "original",
+                        "repost",
+                        "translation"
+                    ]
+                },
+                "sourceUrl": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true,
+                    "format": "uri"
+                },
+                "authorization": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "\\S",
+                    "x-editable": true
+                },
+                "authors": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "translators": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "dependencies": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "conflicts": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "followMainAi": {
+                    "type": "boolean"
+                },
+                "aiDeclaration": {
+                    "$ref": "#/$defs/ai"
+                },
+                "followMainDirectDownload": {
+                    "type": "boolean"
+                },
+                "allowDirectDownload": {
+                    "type": "boolean"
+                },
+                "gameVersions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 21,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "modVersion_0985x",
+                            "modVersion_098x",
+                            "modVersion_097x",
+                            "modVersion_096x",
+                            "modVersion_0951x",
+                            "modVersion_095x",
+                            "modVersion_091x",
+                            "modVersion_09x",
+                            "modVersion_081x",
+                            "modVersion_08x",
+                            "modVersion_072x",
+                            "modVersion_071x",
+                            "modVersion_07x",
+                            "modVersion_0652x",
+                            "modVersion_0651x",
+                            "modVersion_065x",
+                            "modVersion_062x",
+                            "modVersion_061x",
+                            "modVersion_06x",
+                            "modVersion_0541x",
+                            "modVersion_054x"
+                        ]
+                    },
+                    "uniqueItems": true
+                },
+                "updateMode": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "manual"
+                    ]
+                },
+                "updateDate": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10,
+                    "pattern": "\\S",
+                    "x-editable": true,
+                    "format": "date"
+                },
+                "resourceId": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+                    "not": {
+                        "enum": [
+                            "none",
+                            "others"
+                        ]
+                    }
+                },
+                "resourceType": {
+                    "type": "string",
+                    "enum": [
+                        "base",
+                        "translation",
+                        "port",
+                        "launcher",
+                        "optimization",
+                        "patch",
+                        "other"
+                    ]
+                },
+                "stability": {
+                    "type": "string",
+                    "enum": [
+                        "stable",
+                        "testing",
+                        "experimental"
+                    ]
+                },
+                "installation": {
+                    "$ref": "#/$defs/installation"
+                },
+                "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/$defs/gameFile"
+                    }
+                }
+            },
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "source": {
+                                "const": "repost"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "sourceUrl",
+                            "authorization"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "source": {
+                                "const": "translation"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "sourceUrl",
+                            "authorization"
+                        ],
+                        "properties": {
+                            "translators": {
+                                "minItems": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "updateMode": {
+                                "const": "manual"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "updateDate"
+                        ]
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "entryKey": {
+                                "const": "main"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "followMainAi": {
+                                "const": false
+                            },
+                            "followMainDirectDownload": {
+                                "const": false
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    },
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "schemaVersion",
+        "revision",
+        "entries"
+    ],
+    "properties": {
+        "schemaVersion": {
+            "type": "integer",
+            "const": 1
+        },
+        "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+        },
+        "entries": {
+            "type": "array",
+            "prefixItems": [
+                {
+                    "properties": {
+                        "entryKey": {
+                            "const": "main"
+                        }
+                    }
+                }
+            ],
+            "items": {
+                "not": {
+                    "properties": {
+                        "entryKey": {
+                            "const": "main"
+                        }
+                    }
+                }
+            },
+            "oneOf": [
+                {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                        "$ref": "#/$defs/mod"
+                    }
+                },
+                {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                        "$ref": "#/$defs/game"
+                    }
+                }
+            ]
+        }
+    }
+}
