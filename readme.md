@@ -38,38 +38,35 @@ Mod 总下载数、已排除下载数、分游戏版本累计量和周期存储�
 
 Mod 生成式 AI 声明的字段、未声明规范化及公开边界见 [AI 声明协议](docs/mod-ai-declaration.md)。
 
-## 缓存和状态接口
+## 公开列表与缓存
 
-统一的SnapshotCache管理Mod、游戏及元数据响应。每次后台刷新完成数据库读取、校验和JSON编码；Mod 还需成功提交持久下载统计事务，再原子替换该类别的完整快照；请求直接返回已编码的bytes，不查库、不重新过滤列表、不重新序列化。默认Mod列表和含Modding列表是同一份刷新数据的两个预生成视图。内存只保留响应字节和数量/时间，不再保留一份重复的业务模型列表。
+| GET 路由 | 返回内容 |
+| --- | --- |
+| `/mods`、`/games` | v1 兼容入口，每帖至多一个主项。可保留没有可用映射的旧帖；不补造版本、文件或直链。 |
+| `/v2/mods`、`/v2/games` | 每个公开作品一条，使用 `(tid, entryKey)` 定位。仅输出声明和有效首帖文件共同覆盖的版本；保留折叠文件。 |
+| `/v2/references` | 两类公开 v2 作品的补全候选，含公开 Modding，保留大小写和跨帖重复 ID。 |
 
-唯一刷新周期仍使用MOD_CACHE_TIME（默认300秒，名称沿用部署兼容），同时控制Mod和游戏。移除API_CACHE_TIME及fastapi-cache2；没有第二套TTL、MISS/HIT或清理响应缓存步骤，旧X-FastAPI-Cache/ETag相关行为不再提供。模型response_model继续用于OpenAPI，刷新阶段确保业务模型有效。无需新增Redis。
+两代 Mod 列表均支持 `include_modding=true`，默认仅正式索引。`/meta/*` 与 Mod 列表同轮发布。字段定义见 `/docs`，跨端合成样例见 [HTTP 契约](tests/fixtures/http-v2/README.md)。[实时评分](docs/mod-rating.md)独立查库，不使用列表快照。
 
-Mod与游戏分别提交成功快照；任一类别查库或编码失败保留该类别全部旧响应及时间戳，另一类可正常更新。刷新串行执行，已有APScheduler max_instances=1/coalesce保留，请求不持有查库/编码期间的锁。
+`SnapshotCache` 按 `MOD_CACHE_TIME`（默认 300 秒）串行刷新。每类只读取一份论坛资料，在同一 SQLite 事务中完成一次账本观测、对账、两代响应和候选预编码，提交后整组替换。列表请求直接返回预编码 JSON。某类查询、编码或提交失败时保留该类全部旧结果和时间戳；另一类可正常更新。撤下、改名和访客权限变化在对应类别下次成功刷新后生效。转区可短暂同时出现在两个列表，下一轮按当前分类收敛；统计必须按[账本交接流程](docs/download-statistics.md#与论坛-107-交接)移交。
 
-GET /status只在cache下返回缓存状态：
+### `GET /status`
 
-```json
-{
-  "status": "ok",
-  "docs_url": "https://api.fossic.org/docs",
-  "cache": {
-    "status": "ok",
-    "refresh_interval_seconds": 300,
-    "mods": {"status": "ok", "count": 784, "last_updated": 1792210415, "last_updated_iso": "2026-10-17T04:13:35+00:00"},
-    "games": {"status": "ok", "count": 1, "last_updated": 1792210415, "last_updated_iso": "2026-10-17T04:13:35+00:00"}
-  }
-}
-```
+顶层 `status` 表示服务在线。`cache.refresh_interval_seconds` 为刷新周期；`cache.mods`（含 Modding）和 `cache.games` 分别报告：
 
-count是含Modding的Mod总数或游戏帖数。各类别最后成功刷新时间独立，未初始化时间为-1/ISO为null；超过刷新周期两倍为expired，任一类别过期则cache.status为expired。顶层status沿用服务在线含义。原顶层game_cache及cache.mod_count/last_updated迁移至cache.games/cache.mods；客户端需按新结构读取。
+- `count` 为 v1 行数；`thread_count` 为两代可见 tid 的并集大小；`entry_count` 为 v2 作品数；`v1_only_count` 为仅 v1 可见的帖数。
+- `isolated_count` 为含异常隔离的去重帖数，好项可能仍然可见；不等同于被 ACL 过滤的帖数。
+- `last_updated`、`last_updated_iso` 为上次成功刷新时间（Unix 秒、UTC ISO，未初始化为 -1、null）。未初始化或超过两个刷新周期记为 `expired`，任一类别过期则 `cache.status` 也为 `expired`。
 
-本地验证：.venv/Scripts/python.exe -X utf8 -m pytest -q，覆盖默认/完整列表、所有模型字段、元数据、请求无SQL/编码、原子提交、编码和附件查询失败保留旧数据、部分过期状态。上线需重建仅API镜像以移除旧依赖，保留旧镜像和.env备份用于回滚；不改论坛数据。
+### 论坛只读权限与切写
 
+按当前 `tid + sortid + fid` 匹配分类资料，Mod 限分类 1/2/3、版块 46/60/78/71，游戏限分类 9、版块 39。检查访客组 7、祖先版块、帖子与实际首帖状态、字段绑定、保护和有效期。任何非空 `releaseData` 均阻止旧字段回退，包括非法 JSON、空数组及未知版本。切写后设置 `RELEASE_DATA_ONLY=true`，不读取旧映射、直链授权及 42/45 选项值。附件授权与作品支持范围分别判断，下载时由论坛再次核验。
 
-2026-10-16 PDT部署：运行b5ffe69，119项本地回归通过。生产只读事务对比全部六种响应与DAO模型JSON完全相同（784个Mod、1个游戏）；新镜像同样通过此验证且fastapi_cache模块不存在。公网默认481个Mod、含Modding784个、游戏16个附件/直链，所有接口重复请求字节一致、默认和显式false一致、OpenAPI及集中/status正常。只重建API容器，json-file轮转20m×3、仅src bind mount，无匿名卷。
+- 只读账号需能读取 `pre_forum_thread`、`pre_forum_typeoptionvar`、`pre_forum_typeoption`、`pre_forum_typevar`、`pre_forum_forum`、`pre_forum_forumfield`、`pre_common_usergroup`、`pre_common_usergroup_field` 和 `pre_forum_modrating_summary` 所用字段。
+- 首帖按 `posttableid` 读取 `pre_forum_post` 或实际分表；附件读取 `pre_forum_attachment` 和实际 `pre_forum_attachment_0` 至 `_9` 分表。主表与明细须匹配 tid 和首帖 pid。
+- 对 `pre_common_member` **只直接授予 `SELECT (uid, username, status)`**，不建视图、不授整表权限。每轮分批解析署名，只有 `status=0` 且昵称非空可用。无需论坛写权限、评分明细或私有成员资料。
 
-首次Compose构建因构建桥接网络DNS解析失败，改用docker build --network=host构建成功；运行网络未改变。旧镜像保留为fossic-api-fossic-api:before-cache-unification-89fb965；原.env备份位于相邻FossicDiscuz/data/deploy-backups/api-env-before-cache-unification-89fb965.env（0600、1000:1000、既有Restic范围），只移除废弃API_CACHE_TIME，其余变量原样保留。回滚须同时恢复Git 89fb965、旧.env及旧镜像标签，再仅重建API容器；旧代码依赖fastapi-cache2，不能直接搭配新镜像运行。
-
+本地回归：`python -X utf8 -m pytest -q`。安装 Node.js 后同时执行旧索引的 `every(isMod)` 校验。
 
 安全加固改动、兼容边界与本地验证见 [2026-10-21 安全修复（待审核，未部署）](docs/security-2026-10-21.md)。
 

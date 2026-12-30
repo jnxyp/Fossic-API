@@ -1,5 +1,7 @@
 # 游戏发布与作品下载
 
+`GET /v2/games` 按 `(tid, entryKey)` 展开，每个文件按 `aid` 去重；本帖主包依赖只保留公开主包能覆盖的环境。署名取自对应作品，不统一追加官方作者。跨端样例见 [HTTP 契约](../tests/fixtures/http-v2/README.md)。
+
 `GET /games` 按 tid 倒序返回当前分类 9、版块 39 的兼容帖子，每帖最多一个主项。`thread_meta` 与 Mod 共用。`game_release_version` 表示资源自身版本，不推断适用的游戏版本。有效 `releaseData` 按 `entryKey` 独立读取作者、译者、AI 声明、直链授权、文件与环境；UID 按轮批量查询，仅读 `pre_common_member.uid, username, status`，Python 过滤不可用账号。兼容模式仅在没有新数据时读取原映射，切写设置见[下载账本](download-statistics.md)。
 
 - `game_releases` 仅投影主项可表示的可见包，保留 `attachment_id`、`is_full_game`、`game_version`、`platform`、`language`、`package_type`、`release_version`、`display_name` 及附件元数据。Android、多平台或跨版本包可省略，不能把它们从账本剔除。

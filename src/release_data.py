@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import re
 from collections.abc import Callable, Iterable
 from datetime import date
@@ -57,6 +58,7 @@ class ReleaseDataError(ValueError):
     """Invalid releaseData is never a signal to use old mappings or permissions."""
 
     def __init__(self, reason: str):
+        self.conflicts: set[int] = set()
         super().__init__(f'releaseData: {reason}')
 
 
@@ -104,20 +106,26 @@ def _reject_constant(_: str) -> None:
     raise ReleaseDataError('Syntax error')
 
 
-def _check_tree(value: Any, depth: int = 0, nodes: int = 0) -> int:
+def _check_tree(value: Any, depth: int = 0, nodes: int = 0, *, legacy=False) -> int:
     # Count values (including root and containers), but not member names.
     nodes += 1
     _check(nodes <= MAX_NODES, 'nodes > 10000')
     if isinstance(value, (list, dict)):
         _check(depth < MAX_DEPTH, 'Maximum stack depth exceeded')
         for child in value.values() if isinstance(value, dict) else value:
-            nodes = _check_tree(child, depth + 1, nodes)
-    elif isinstance(value, str):
+            nodes = _check_tree(child, depth + 1, nodes, legacy=legacy)
+    elif isinstance(value, str) and not legacy:
         _check(not _SURROGATE.search(value), 'Unpaired UTF-16 surrogate')
     return nodes
 
 
-def decode(raw: str | bytes, stored: bool = False) -> Any:
+def _parse_float(token: str) -> float:
+    value = float(token)
+    _check(math.isfinite(value), 'invalid number')
+    return value
+
+
+def decode(raw: str | bytes, stored: bool = False, *, legacy=False) -> Any:
     """Parse untrusted UTF-8 JSON without collapsing duplicate object members."""
     if stored:
         check_stored_size(raw)
@@ -131,7 +139,7 @@ def decode(raw: str | bytes, stored: bool = False) -> Any:
                 raw = _ENTITY.sub(lambda m: html.unescape(m[0]), raw)
             _size(raw, RAW_BYTES, 'decoded > 256 KiB')
         data = json.loads(raw, object_pairs_hook=_unique_object, parse_int=_parse_integer,
-                          parse_constant=_reject_constant)
+                          parse_float=_parse_float, parse_constant=_reject_constant)
     except ReleaseDataError:
         raise
     except UnicodeDecodeError:
@@ -140,7 +148,8 @@ def decode(raw: str | bytes, stored: bool = False) -> Any:
         raise ReleaseDataError('Maximum stack depth exceeded') from None
     except ValueError:
         raise ReleaseDataError('Syntax error') from None
-    _check_tree(data)
+    # Legacy arrays isolate unpaired surrogates when serializing each individual row.
+    _check_tree(data, legacy=legacy)
     return data
 
 
@@ -192,6 +201,12 @@ def _text(value: str, rule: _Object, path: str, mode: str) -> None:
         _check(parsed.isoformat() == value, f'{path} invalid date')
 
 
+# #107 stores incomplete historical facts, never placeholders for missing metadata.
+_MIGRATION_OPTIONAL = {'dependencies', 'authors', 'translators', 'gameVersions', 'name',
+                       'description', 'modType', 'language', 'safeRemoval', 'resourceType',
+                       'stability', 'installation'}
+
+
 def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter | None) -> Any:
     if '$ref' in rule:
         rule = _SCHEMA['$defs'][rule['$ref'].removeprefix('#/$defs/')]
@@ -210,7 +225,8 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
         for key in rule['required']:
             if mode != 'strict' and key in ('modId', 'resourceId'):
                 continue
-            if mode == 'migration' and key == 'dependencies':
+            if (mode == 'migration' and re.fullmatch(r'\$\.entries\[\d+\]', path)
+                    and (key in _MIGRATION_OPTIONAL or (key == 'source' and 'resourceId' in rule['properties']))):
                 continue
             _check(key in value, f'{path}.{key} missing')
         for key, item in value.items():
@@ -218,7 +234,9 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
             value[key] = _shape(item, rule['properties'][key], mode, f'{path}.{key}', text_filter)
     elif kind == 'array':
         _check(isinstance(value, list) and len(value) <= rule['maxItems'], f'{path} array limit')
-        _check(len(value) >= rule['minItems'] or (mode != 'strict' and path.endswith('.files')), f'{path} empty')
+        allow_empty = (mode == 'migration' and re.fullmatch(r'\$\.entries\[\d+\]\.(authors|gameVersions)', path))
+        _check(len(value) >= rule['minItems'] or (mode != 'strict' and path.endswith('.files'))
+               or bool(allow_empty), f'{path} empty')
         if 'items' not in rule:  # Envelope only; validate each entry separately.
             return value
         for i, item in enumerate(value):
@@ -240,7 +258,10 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
     return value
 
 
-def _entry_rules(entry: _Object, i: int, sortid: int) -> None:
+def _entry_rules(entry: _Object, i: int, sortid: int, mode: str) -> None:
+    if mode == 'migration':
+        entry.setdefault('authors', [])
+        entry.setdefault('gameVersions', [])
     game = sortid == 9
     _check((i == 0) == (entry['entryKey'] == 'main'), 'invalid primary')
     if i == 0:
@@ -250,11 +271,13 @@ def _entry_rules(entry: _Object, i: int, sortid: int) -> None:
     used = any(ai[k] != 'none' for k in ('code', 'art', 'audio', 'text'))
     _check((ai['status'] == 'yes') == used, 'inconsistent AI declaration')
     _check(entry['updateMode'] != 'manual' or 'updateDate' in entry, 'manual date missing')
-    if entry['source'] != 'original':
+    if mode != 'migration' and entry['source'] != 'original':
         _check('sourceUrl' in entry and 'authorization' in entry and (game or 'nameEn' in entry),
                'source, authorization or English name missing')
-        _check(entry['source'] != 'translation' or bool(entry['translators']), 'missing translator')
-    if not game:
+    if entry.get('source') == 'translation':
+        _check((mode == 'migration' and 'translators' not in entry) or bool(entry.get('translators')),
+               'missing translator')
+    if not game and 'modType' in entry and 'safeRemoval' in entry:
         _check((entry['modType'] != 'utility' or entry['safeRemoval']) and
                (entry['modType'] != 'misc' or not entry['safeRemoval']), 'unsafe category')
 
@@ -291,15 +314,17 @@ def _entry_files(entry: _Object, game: bool, mode: str) -> tuple[dict[int, _Obje
             covered.update(target[0] for target in targets[aid])
         else:
             covered.update(file['gameVersions'])
-    _check(covered.issubset(entry['gameVersions']), 'unselected game version')
+    _check(mode == 'migration' or covered.issubset(entry['gameVersions']), 'unselected game version')
     _check(mode != 'strict' or covered.issuperset(entry['gameVersions']), 'empty partition')
     return files, targets
 
 
-def _packages(entry: _Object, files: dict[int, _Object], targets: _Targets) -> None:
+def _packages(entry: _Object, files: dict[int, _Object], targets: _Targets, mode: str) -> None:
     for file in entry['files']:
         aid = file['aid']
         package = file.get('requiresPackage')
+        if mode == 'migration' and file['purpose'] == 'patch' and not package:
+            continue
         _check((file['purpose'] in ('addon', 'patch')) == bool(package), 'package dependency')
         if not package or 'aid' not in package:
             continue
@@ -322,7 +347,7 @@ def _references(entry: _Object, field: str, own_id: str | None) -> set[str]:
 
 
 def _validate(data: Any, sortid: int, mode: str, text_filter: _Filter | None = None,
-              *, conflicts: set[int] | None = None) -> _Object:
+              *, conflicts: set[int] | None = None, issues: list[str] | None = None) -> _Object:
     _check(type(sortid) is int and sortid in _SOURCES and mode in ('strict', 'draft', 'migration'),
            'invalid context')
     game = sortid == 9
@@ -339,14 +364,16 @@ def _validate(data: Any, sortid: int, mode: str, text_filter: _Filter | None = N
     for i, entry in enumerate(data['entries']):
         try:
             _shape(entry, item_rule, mode, f'$.entries[{i}]', text_filter)
-            _entry_rules(entry, i, sortid)
+            _entry_rules(entry, i, sortid, mode)
             local_files, local_targets = _entry_files(entry, game, mode)
             own_id = entry.get(field)
             edges = _references(entry, 'dependencies', own_id)
             _references(entry, 'conflicts', own_id)
-        except ReleaseDataError:
+        except ReleaseDataError as error:
             if conflicts is None:
                 raise
+            if issues is not None:
+                issues.append(f'entries[{i}] {error}')
             continue
         key = entry['entryKey']
         _check(key not in entries, 'duplicate entryKey')
@@ -371,10 +398,12 @@ def _validate(data: Any, sortid: int, mode: str, text_filter: _Filter | None = N
         for key, entry in list(entries.items()):
             local_files, local_targets = packages[key]
             try:
-                _packages(entry, files | local_files, targets | local_targets)
-            except ReleaseDataError:
+                _packages(entry, files | local_files, targets | local_targets, mode)
+            except ReleaseDataError as error:
                 if conflicts is None:
                     raise
+                if issues is not None:
+                    issues.append(f'{key} {error}')
                 for aid in local_files:
                     files.pop(aid, None)
                     targets.pop(aid, None)
@@ -425,7 +454,8 @@ def conflicting_aids(entries: list[Any]) -> set[int]:
     return conflicts
 
 
-def project_entries(stored: str | bytes, sortid: int, requested: int | None = None):
+def project_entries(stored: str | bytes, sortid: int, requested: int | None = None,
+                    *, issues: list[str] | None = None):
     data = decode(stored, stored=True)
     _check(isinstance(data, dict) and isinstance(data.get('entries'), list), 'expected entries')
     conflicts = conflicting_aids(data['entries'])
@@ -433,7 +463,11 @@ def project_entries(stored: str | bytes, sortid: int, requested: int | None = No
     if requested is not None and requested in conflicts:
         return [], conflicts, False
     size = len(data['entries'])
-    _validate(data, sortid, 'migration', conflicts=conflicts)
+    try:
+        _validate(data, sortid, 'migration', conflicts=conflicts, issues=issues)
+    except ReleaseDataError as error:
+        error.conflicts = conflicts
+        raise
     return data['entries'], conflicts, len(data['entries']) == size
 
 

@@ -13,7 +13,7 @@ Release 补充可空 `file_name`、`file_size`（字节）、`download_url`。�
 - 08:25:05 UTC 启动刷新完成，公网新字段及本地 Index 真实数据的桌面/触屏展开验证通过。与部署前快照相比，原有字段仅 25 项下载计数、5 项浏览计数增长，无意外字段变化或条目缺失。日志观察窗口无 ERROR/CRITICAL。
 - 未部署 Index 静态站点；未请求实际文件下载。API 文件信息来自数据库，无法保证远端对象存在；最终权限及下载由论坛处理。
 
-`GET /mods` 为每个 Mod 增加 `mod_releases` 和 `mod_allow_direct_download`，其余字段含义不变。默认板块仍是 46/60/78，`include_modding=true` 额外包含 71。DAO 的 sortid、displayorder 等过滤保持原样。顶层 `mod_version` 仍来自 `modReleaseVersion`，不从发布数组推算最新版本。
+`GET /mods` 仅返回可表达的主项，默认版块 46/60/78，`include_modding=true` 额外包含 71。仅旧格式使用 `modReleaseVersion`；有 `releaseData` 时按主项支持文件的自身版本输出 `mod_version`，不同版本标「多版本」，没有支持文件则为空字符串。缺少英文名时 `mod_name_en` 为空字符串。折叠文件不进入 v1 下载列表，仍计入累计。公开条件及切写见[列表说明](../readme.md#公开列表与缓存)，逐作品数据与样例见 [v2 契约](../tests/fixtures/http-v2/README.md)。
 
 示例（游戏版本选项以数据库当前定义为准）：
 

@@ -1,0 +1,198 @@
+[
+  {
+    "mod_info_type": "original",
+    "mod_rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "mod_id": "Atlas",
+    "mod_name_cn": "星图 \"Ω\" \\ &quot; 🌠",
+    "mod_author_names": [
+      "小星",
+      "外部作者",
+      "用户已不可用（UID 4000000000）"
+    ],
+    "mod_category": "utility",
+    "mod_game_versions": [
+      "0.98",
+      "0.985"
+    ],
+    "mod_version": "v1",
+    "mod_releases": [
+      {
+        "attachment_id": 101,
+        "game_version_id": "modVersion_098x",
+        "game_version": "0.98",
+        "mod_version": "v1",
+        "display_name": "主包",
+        "download_count": 0,
+        "file_name": "new.zip",
+        "file_size": 345,
+        "uploaded_at": 1799999700,
+        "download_url": null
+      },
+      {
+        "attachment_id": 101,
+        "game_version_id": "modVersion_0985x",
+        "game_version": "0.985",
+        "mod_version": "v1",
+        "display_name": "主包",
+        "download_count": 0,
+        "file_name": "new.zip",
+        "file_size": 345,
+        "uploaded_at": 1799999700,
+        "download_url": null
+      }
+    ],
+    "mod_allow_direct_download": false,
+    "mod_safe_remove": true,
+    "mod_dependency_names": [],
+    "mod_conflict_names": [
+      "Other",
+      "手填名称"
+    ],
+    "mod_short_description": "中文\n\n第二段 <文本> & \\n",
+    "mod_language": "chinese",
+    "mod_update_date": 1582905600,
+    "mod_indexed_at": null,
+    "mod_ai_declaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
+    "mod_download_count": 15,
+    "mod_excluded_download_count": 15,
+    "mod_recommendation_score": 0.0,
+    "mod_publish_urls": [
+      "https://www.fossic.org/thread-1-1-1.html"
+    ],
+    "admin_notes": {
+      "mod_index_comment": null,
+      "thread_comment": null
+    },
+    "thread_meta": {
+      "title": "test",
+      "tid": 1,
+      "uid": 1,
+      "fid": 46,
+      "featured_level": 0,
+      "views": 1000
+    },
+    "mod_name_en": ""
+  },
+  {
+    "mod_info_type": "reposted",
+    "mod_rating": {
+      "score": null,
+      "count": 0
+    },
+    "mod_id": "Atlas",
+    "mod_name_cn": "星图 \"Ω\" \\ &quot; 🌠",
+    "mod_author_names": [
+      "小星",
+      "外部作者",
+      "用户已不可用（UID 4000000000）"
+    ],
+    "mod_category": "utility",
+    "mod_game_versions": [
+      "0.98",
+      "0.985"
+    ],
+    "mod_version": "多版本",
+    "mod_releases": [],
+    "mod_allow_direct_download": false,
+    "mod_safe_remove": true,
+    "mod_dependency_names": [
+      "MagicLib",
+      "前置名称"
+    ],
+    "mod_conflict_names": [
+      "Other",
+      "手填名称"
+    ],
+    "mod_short_description": "中文\n\n第二段 <文本> & \\n",
+    "mod_language": "chinese",
+    "mod_update_date": 1796054400,
+    "mod_indexed_at": null,
+    "mod_ai_declaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
+    "mod_download_count": 14,
+    "mod_excluded_download_count": 14,
+    "mod_recommendation_score": 1.1760912590556813,
+    "mod_publish_urls": [
+      "https://www.fossic.org/thread-2-1-1.html",
+      "https://example.org/atlas"
+    ],
+    "admin_notes": {
+      "mod_index_comment": null,
+      "thread_comment": null
+    },
+    "thread_meta": {
+      "title": "test",
+      "tid": 2,
+      "uid": 1,
+      "fid": 60,
+      "featured_level": 0,
+      "views": 1000
+    },
+    "mod_name_en": "Atlas"
+  },
+  {
+    "mod_info_type": "translated",
+    "mod_rating": {
+      "score": null,
+      "count": 0
+    },
+    "mod_id": "example",
+    "mod_name_cn": "测试",
+    "mod_author_names": [],
+    "mod_category": "utility",
+    "mod_game_versions": [
+      "0.98"
+    ],
+    "mod_version": "legacy version",
+    "mod_releases": null,
+    "mod_allow_direct_download": false,
+    "mod_safe_remove": true,
+    "mod_dependency_names": [],
+    "mod_conflict_names": [],
+    "mod_short_description": "description",
+    "mod_language": "zh",
+    "mod_update_date": 1789142400,
+    "mod_indexed_at": null,
+    "mod_ai_declaration": {
+      "status": "undeclared",
+      "code": "undeclared",
+      "art": "undeclared",
+      "audio": "undeclared",
+      "text": "undeclared"
+    },
+    "mod_download_count": 0,
+    "mod_excluded_download_count": 0,
+    "mod_recommendation_score": 0.0,
+    "mod_publish_urls": [
+      "https://www.fossic.org/thread-3-1-1.html"
+    ],
+    "admin_notes": {
+      "mod_index_comment": null,
+      "thread_comment": null
+    },
+    "thread_meta": {
+      "title": "test",
+      "tid": 3,
+      "uid": 1,
+      "fid": 78,
+      "featured_level": 0,
+      "views": 1000
+    },
+    "mod_name_en": "Test",
+    "mod_translator_names": []
+  }
+]

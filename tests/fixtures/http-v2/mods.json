@@ -1,0 +1,364 @@
+[
+  {
+    "tid": 2,
+    "entryKey": "main",
+    "name": "星图 \"Ω\" \\ &quot; 🌠",
+    "nameEn": "Atlas",
+    "source": "repost",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "isPrimary": true,
+    "fid": 60,
+    "title": "test",
+    "threadUrl": "https://www.fossic.org/thread-2-1-1.html",
+    "entryUrl": "https://www.fossic.org/thread-2-1-1.html#entry-main",
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "notes": null,
+    "sourceUrl": "https://example.org/atlas",
+    "authorization": "允许转载",
+    "authors": [
+      {
+        "uid": 2,
+        "username": "小星",
+        "available": true,
+        "note": "当前维护者"
+      },
+      {
+        "text": "外部作者",
+        "note": "原作者"
+      },
+      {
+        "uid": 4000000000,
+        "username": "用户已不可用（UID 4000000000）",
+        "available": false,
+        "note": "模拟失效账号"
+      }
+    ],
+    "translators": [],
+    "dependencies": [
+      {
+        "refId": "MagicLib",
+        "note": ">= 2"
+      },
+      {
+        "text": "前置名称",
+        "note": "站外"
+      }
+    ],
+    "conflicts": [
+      {
+        "refId": "Other",
+        "note": "仅旧版"
+      },
+      {
+        "text": "手填名称",
+        "note": "不推断链接"
+      }
+    ],
+    "aiDeclaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
+    "allowDirectDownload": false,
+    "updateDate": 1796054400,
+    "indexedAt": null,
+    "partitions": [
+      {
+        "gameVersion": "modVersion_098x",
+        "label": "0.98",
+        "aids": [
+          112,
+          113
+        ],
+        "fileVersion": "多版本"
+      },
+      {
+        "gameVersion": "modVersion_0985x",
+        "label": "0.985",
+        "aids": [
+          112
+        ],
+        "fileVersion": "1"
+      }
+    ],
+    "current_count": 14,
+    "excluded_count": 0,
+    "total_count": 14,
+    "views": 1000,
+    "replies": 0,
+    "rating": {
+      "score": null,
+      "count": 0
+    },
+    "modId": "Atlas",
+    "modType": "utility",
+    "safeRemoval": true,
+    "recommendationScore": 1.1760912590556813,
+    "mod_rating": {
+      "score": null,
+      "count": 0
+    },
+    "files": [
+      {
+        "aid": 112,
+        "hidden": true,
+        "fileVersion": "1",
+        "displayName": null,
+        "notes": null,
+        "gameVersions": [
+          "modVersion_098x",
+          "modVersion_0985x"
+        ],
+        "fileName": "new.zip",
+        "fileSize": 345,
+        "uploadedAt": 1799999700,
+        "downloadCount": 7,
+        "downloadUrl": null
+      },
+      {
+        "aid": 113,
+        "hidden": true,
+        "fileVersion": "2",
+        "displayName": null,
+        "notes": null,
+        "gameVersions": [
+          "modVersion_098x"
+        ],
+        "fileName": "new.zip",
+        "fileSize": 345,
+        "uploadedAt": 1799999700,
+        "downloadCount": 7,
+        "downloadUrl": null
+      }
+    ]
+  },
+  {
+    "tid": 1,
+    "entryKey": "main",
+    "name": "星图 \"Ω\" \\ &quot; 🌠",
+    "nameEn": null,
+    "source": "original",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "isPrimary": true,
+    "fid": 46,
+    "title": "test",
+    "threadUrl": "https://www.fossic.org/thread-1-1-1.html",
+    "entryUrl": "https://www.fossic.org/thread-1-1-1.html#entry-main",
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "notes": null,
+    "sourceUrl": null,
+    "authorization": null,
+    "authors": [
+      {
+        "uid": 2,
+        "username": "小星",
+        "available": true,
+        "note": "当前维护者"
+      },
+      {
+        "text": "外部作者",
+        "note": "原作者"
+      },
+      {
+        "uid": 4000000000,
+        "username": "用户已不可用（UID 4000000000）",
+        "available": false,
+        "note": "模拟失效账号"
+      }
+    ],
+    "translators": [],
+    "dependencies": [],
+    "conflicts": [
+      {
+        "refId": "Other",
+        "note": "仅旧版"
+      },
+      {
+        "text": "手填名称",
+        "note": "不推断链接"
+      }
+    ],
+    "aiDeclaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
+    "allowDirectDownload": false,
+    "updateDate": 1582905600,
+    "indexedAt": null,
+    "partitions": [
+      {
+        "gameVersion": "modVersion_098x",
+        "label": "0.98",
+        "aids": [
+          101
+        ],
+        "fileVersion": "v1"
+      },
+      {
+        "gameVersion": "modVersion_0985x",
+        "label": "0.985",
+        "aids": [
+          101
+        ],
+        "fileVersion": "v1"
+      }
+    ],
+    "current_count": 0,
+    "excluded_count": 0,
+    "total_count": 0,
+    "views": 1000,
+    "replies": 22,
+    "rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "modId": "Atlas",
+    "modType": "utility",
+    "safeRemoval": true,
+    "recommendationScore": 0.0,
+    "mod_rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "files": [
+      {
+        "aid": 101,
+        "hidden": false,
+        "fileVersion": "v1",
+        "displayName": "主包",
+        "notes": null,
+        "gameVersions": [
+          "modVersion_098x",
+          "modVersion_0985x"
+        ],
+        "fileName": "new.zip",
+        "fileSize": 345,
+        "uploadedAt": 1799999700,
+        "downloadCount": 0,
+        "downloadUrl": null
+      }
+    ]
+  },
+  {
+    "tid": 1,
+    "entryKey": "addon",
+    "name": "附属补丁",
+    "nameEn": "Addon",
+    "source": "original",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x"
+    ],
+    "isPrimary": false,
+    "fid": 46,
+    "title": "test",
+    "threadUrl": "https://www.fossic.org/thread-1-1-1.html",
+    "entryUrl": "https://www.fossic.org/thread-1-1-1.html#entry-addon",
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "notes": null,
+    "sourceUrl": null,
+    "authorization": null,
+    "authors": [
+      {
+        "uid": 2,
+        "username": "小星",
+        "available": true,
+        "note": "当前维护者"
+      },
+      {
+        "text": "外部作者",
+        "note": "原作者"
+      },
+      {
+        "uid": 4000000000,
+        "username": "用户已不可用（UID 4000000000）",
+        "available": false,
+        "note": "模拟失效账号"
+      }
+    ],
+    "translators": [],
+    "dependencies": [
+      {
+        "refId": "Atlas",
+        "note": "必需"
+      }
+    ],
+    "conflicts": [
+      {
+        "refId": "Other",
+        "note": "仅旧版"
+      },
+      {
+        "text": "手填名称",
+        "note": "不推断链接"
+      }
+    ],
+    "aiDeclaration": {
+      "status": "yes",
+      "code": "none",
+      "art": "assisted",
+      "audio": "none",
+      "text": "none"
+    },
+    "allowDirectDownload": true,
+    "updateDate": 1799999700,
+    "indexedAt": null,
+    "partitions": [
+      {
+        "gameVersion": "modVersion_098x",
+        "label": "0.98",
+        "aids": [
+          102
+        ],
+        "fileVersion": "v1"
+      }
+    ],
+    "current_count": 15,
+    "excluded_count": 0,
+    "total_count": 15,
+    "views": 1000,
+    "replies": 22,
+    "rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "modId": "Extra",
+    "modType": "utility",
+    "safeRemoval": true,
+    "recommendationScore": 6.201805435759492,
+    "mod_rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "files": [
+      {
+        "aid": 102,
+        "hidden": true,
+        "fileVersion": "v1",
+        "displayName": "主包",
+        "notes": null,
+        "gameVersions": [
+          "modVersion_098x"
+        ],
+        "fileName": "new.zip",
+        "fileSize": 345,
+        "uploadedAt": 1799999700,
+        "downloadCount": 15,
+        "downloadUrl": "https://www.fossic.org/forum.php?mod=misc&action=moddownload&aid=102"
+      }
+    ]
+  }
+]

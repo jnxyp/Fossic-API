@@ -1,279 +1,205 @@
+"""Read a public release snapshot. Never combine fields from different EAV generations."""
 import time
 from collections import defaultdict
 
 from sqlmodel import Session, select, col
 
+from attachments import first_posts, populate_attachment_metadata
 from config import CONFIG
-from db import get_session_sync
+from guest_acl import guest_acl, public_option
 import log
-from models import ModInfoOriginal, ModInfoReposted, ModInfoTranslated, ModInfoType, ModInfoTypes, ThreadFeaturedLevel
-from release_data import VERSIONS
-from release_observations import load_releases, member_names, display_names
-from mod_releases import parse_mod_releases
-from mod_ai_declaration import parse_mod_ai_declaration, is_public_ai_option
-from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment
+from models import ThreadFeaturedLevel, ThreadMeta
+from mod_ai_declaration import parse_mod_ai_declaration
+from mod_releases import parse_mod_releases, legacy_dependencies
+from release_observations import load_releases, member_names
+from release_projection import mod_v1
+from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumTypeVar
 from utils import date_string_to_timestamp, get_thread_url
 
-logger = log.setup_custom_logger(__name__)
+logger = log.get_logger(__name__)
 
-FIDS = CONFIG["fossic"]["mod_fids"] | CONFIG["fossic"]["modding_fids"]
+MOD_FIELDS = {'modID', 'modReleaseVersion', 'modShortDes', 'modType', 'modVersion', 'modLanguage',
+              'modName_cn', 'modName_en', 'modAuthor', 'modTranslator', 'modSafeRm', 'modPublishSite',
+              'modDependency', 'modDependencyNames', 'modConflict', 'modAiDeclaration', 'modUpdateDate'}
+GAME_FIELDS = {'gameReleaseAuthor', 'gameReleaseName', 'gameReleaseVersion'}
+
+
+def names(value):
+    return list(dict.fromkeys(x.strip() for x in value.split(',') if x.strip()))
+
 
 class BaseDAO:
     def __init__(self, session: Session):
         self.session = session
+        self.acl = None
+        self.threads = {}
+        self.meta = {}
+        self.isolated = set()
+        self.posts = {}
+        self.legacy = {}
+        self.releases = {}
+
+    def _load(self, kind):
+        game = kind == 'game'
+        cfg = CONFIG['fossic']
+        fids = cfg['game_fids'] if game else cfg['mod_fids'] | cfg['modding_fids']
+        fields = (GAME_FIELDS if game else MOD_FIELDS) | {'releaseData'}
+        if not cfg['release_data_only']:
+            fields.update(('gameReleaseInfoMapping', 'gameAllowDirectDownload') if game else
+                          ('modReleaseFilesMapping', 'modAllowDirectDownload'))
+        statement = (select(ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumTypeVar.available)
+            .join(ForumTypeOptionVar, col(ForumTypeOptionVar.tid) == col(ForumThread.tid))
+            .join(ForumTypeOption, col(ForumTypeOption.optionid) == col(ForumTypeOptionVar.optionid))
+            .outerjoin(ForumTypeVar, (col(ForumTypeVar.optionid) == col(ForumTypeOptionVar.optionid)) &
+                       (col(ForumTypeVar.sortid) == col(ForumThread.sortid)))
+            .where(col(ForumThread.sortid).in_([9] if game else [1, 2, 3]),
+                   col(ForumThread.sortid) == col(ForumTypeOptionVar.sortid),
+                   col(ForumThread.fid) == col(ForumTypeOptionVar.fid),
+                   col(ForumThread.displayorder) >= 0, col(ForumThread.fid).in_(fids),
+                   col(ForumTypeOption.identifier).in_(fields))
+            .order_by(col(ForumThread.tid).desc()))
+        if cfg['release_data_only']:
+            statement = statement.where(col(ForumTypeOption.optionid).notin_([42, 45]))
+        rows = self.session.exec(statement).all()
+        self.acl = guest_acl(self.session) if rows else None
+        threads = {t.tid: t for t, _, _, _ in rows}
+        self.threads = {tid: t for tid, t in threads.items()
+                        if self.acl.allows(t.fid, t.readperm, t.price, t.special)
+                        and t.sortid in self.acl.forums[t.fid]['sorts']}
+        self.posts = first_posts(self.session, {tid: (t.fid, t.posttableid) for tid, t in self.threads.items()})
+        self.meta, self.isolated, self.legacy = {}, set(), {}
+        for tid, t in self.threads.items():
+            if not self.posts.get(tid):
+                continue
+            try:
+                self.meta[tid] = ThreadMeta(tid=tid, title=t.subject, fid=t.fid,
+                    uid=0 if self.posts[tid].anonymous else t.authorid,
+                    views=t.views, featured_level=ThreadFeaturedLevel.from_digest(t.digest))
+            except ValueError:
+                self._isolate(tid, 'thread metadata')
+        now = int(time.time())
+        public = defaultdict(dict)
+        ambiguous_legacy = set()
+        for t, option, row, available in rows:
+            if t.tid not in self.meta:
+                continue
+            key = option.identifier
+            if available != 1 or not public_option(option, row, now):
+                # A protected declaration cannot turn an old grant back on.
+                if key == 'releaseData':
+                    self._isolate(t.tid, 'restricted releaseData')
+                continue
+            if key in public[t.tid]:
+                if key == 'releaseData':
+                    self._isolate(t.tid, 'ambiguous releaseData')
+                else:
+                    ambiguous_legacy.add(t.tid)
+            public[t.tid][key] = (option, row.value)
+        sources = {}
+        for tid, values in public.items():
+            if tid in self.isolated:
+                continue
+            stored = values.get('releaseData', (None, ''))[1]
+            if stored != '':
+                sources[tid] = (self.threads[tid], stored)
+            elif tid in ambiguous_legacy:
+                self._isolate(tid, 'ambiguous legacy field')
+            else:
+                self.legacy[tid] = values
+        self.releases = load_releases(sources, kind)
+        self.isolated.update(tid for tid, r in self.releases.items() if not r.complete or r.conflicts)
+        self.members = member_names(self.session, self.releases)
+
+    def _populate(self, legacy, kind):
+        groups = [(tid, files, release.entries[key]['allowDirectDownload'])
+                  for tid, release in self.releases.items() for key, files in release.files.items()]
+        groups.extend(legacy)
+        if self.acl:
+            groups = [(tid, files, grant and self.acl.allows_link(self.threads[tid]))
+                      for tid, files, grant in groups]
+        populate_attachment_metadata(self.session, groups, kind + 'download', self.posts or None)
+
+    def _isolate(self, tid, reason):
+        self.isolated.add(tid)
+        logger.warning('帖子 %s 已隔离: %s', tid, reason)
+
+    @staticmethod
+    def _grant(fields, key):
+        if key not in fields:
+            return False
+        option, value = fields[key]
+        try:
+            return ForumTypeOption.extract_choices_from_rules(option.rules).get(value) == '是'
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            logger.warning('选项 %s 的 choices 无效，默认关闭直链', option.optionid)
+            return False
 
 
 class ModDAO(BaseDAO):
-    mod_info_identifier_mapping = {
-        "modID": "mod_id",
-        "modReleaseVersion": "mod_version",
-        "modShortDes": "mod_short_description",
-        "modType": "mod_category",
-    }
-
     def get_game_versions(self) -> list[str]:
-        game_versions = ForumTypeOption.get_game_versions(self.session)
-        return list(game_versions.values())
+        if not hasattr(self, '_version_labels'):
+            self._version_labels = ForumTypeOption.get_game_versions(self.session)
+        return list(self._version_labels.values())
 
     def get_mod_languages(self) -> dict[str, str]:
         return ForumTypeOption.get_mod_languages(self.session)
 
     def get_mod_categories(self) -> dict[str, str]:
         return ForumTypeOption.get_mod_types(self.session)
-    
+
     def get_mod_dependencies(self) -> dict[str, str]:
         return ForumTypeOption.get_mod_dependencies(self.session)
 
-    def get_all_mods(self) -> list[ModInfoTypes]:
-        # Fetch option values from the database
-        game_versions = ForumTypeOption.get_game_versions(self.session)
-        mod_dependencies = ForumTypeOption.get_mod_dependencies(self.session)
-        mod_safe_rm = ForumTypeOption.get_mod_safe_rm(self.session)
+    def get_all_mods(self):
+        self._load('mod')
+        self._version_labels = versions = ForumTypeOption.get_game_versions(self.session)
+        labels = self.get_mod_dependencies()
+        safe = ForumTypeOption.get_mod_safe_rm(self.session)
+        self.legacy_dependencies = {}
+        mods = []
+        for tid, fields in self.legacy.items():
+            t = self.threads[tid]
+            v = {key: value for key, (_, value) in fields.items()}
+            try:
+                date = date_string_to_timestamp(v.get('modUpdateDate', '').replace('/', '-').replace('.', '-'))
+            except (ValueError, OverflowError, OSError):
+                date = -1
+            files = parse_mod_releases(v.get('modReleaseFilesMapping'), versions, tid)
+            deps, repair = legacy_dependencies(v.get('modDependency'), v.get('modDependencyNames', ''))
+            self.legacy_dependencies[tid] = deps, repair
+            urls = [get_thread_url(tid)]
+            if v.get('modPublishSite'):
+                urls.append(v['modPublishSite'])
+            try:
+                if not v.get('modID') or v.get('modSafeRm') not in safe:
+                    raise ValueError('missing legacy fields')
+                mods.append(mod_v1(t, self.meta[tid], dict(
+                    mod_id=v['modID'], mod_name_cn=v['modName_cn'].strip().replace('\\', ''),
+                    mod_name_en=v.get('modName_en', '').strip().replace('\\', ''),
+                    mod_category=v['modType'], mod_short_description=v['modShortDes'],
+                    mod_language=v.get('modLanguage') or 'other', mod_version=v['modReleaseVersion'],
+                    mod_game_versions=sorted({versions[k] for k in v.get('modVersion','').split() if k in versions}),
+                    mod_author_names=sorted(names(v.get('modAuthor', ''))),
+                    mod_translator_names=sorted(names(v.get('modTranslator', ''))),
+                    mod_dependency_names=sorted({r['text'] if 'text' in r else labels.get(r['refId'], r['refId'])
+                                                 for r in deps or []}),
+                    mod_conflict_names=[x.strip() for x in v.get('modConflict','').splitlines()
+                                        if x.strip() not in {'', '无', '无冲突', '未知'}],
+                    mod_safe_remove=safe[v['modSafeRm']] == '是', mod_releases=files,
+                    mod_update_date=date if files or date > 0 else t.dateline or -1,
+                    mod_allow_direct_download=self._grant(fields, 'modAllowDirectDownload'),
+                    mod_publish_urls=urls, mod_ai_declaration=parse_mod_ai_declaration(v.get('modAiDeclaration'), tid))))
+            except (KeyError, ValueError):
+                self._isolate(tid, 'legacy Mod fields')
+        self.populate_download_counts(mods)
+        for tid, release in self.releases.items():
+            if 'main' not in release.entries:
+                continue
+            try:
+                mods.append(mod_v1(self.threads[tid], self.meta[tid], release, self.members))
+            except ValueError:
+                self._isolate(tid, 'v1 Mod fields')
+        return sorted(mods, key=lambda m: (m.mod_id, m.thread_meta.tid))
 
-        statement = (select(ForumTypeOption, ForumTypeOptionVar, ForumThread)
-                     .join(ForumTypeOptionVar, col(ForumTypeOption.optionid) == col(ForumTypeOptionVar.optionid))
-                     .where(col(ForumTypeOptionVar.sortid).in_([1, 2, 3]))
-                     .join(ForumThread, col(ForumThread.tid) == col(ForumTypeOptionVar.tid))
-                     .where(col(ForumThread.sortid) == col(ForumTypeOptionVar.sortid))
-                     .where(col(ForumThread.fid) == col(ForumTypeOptionVar.fid))
-                     .where(col(ForumThread.displayorder) >= 0)
-                     .where(col(ForumThread.fid).in_(FIDS))
-                     .order_by(col(ForumTypeOptionVar.tid).desc()))
-
-        if CONFIG['fossic']['release_data_only']:
-            statement = statement.where(col(ForumTypeOption.identifier).notin_(
-                ['modReleaseFilesMapping', 'modAllowDirectDownload']))
-        results = self.session.exec(statement).all()
-
-        # Select the source before processing any legacy rows, regardless of SQL ordering.
-        self.releases = load_releases(self.session,
-            ((thread, option, row) for option, row, thread in results), 'mod')
-        names = member_names(self.session, self.releases)
-        self.threads = {thread.tid: thread for _, _, thread in results}
-        mod_info = defaultdict(dict)  # {tid: dict(ModInfo)}
-        direct_download_choices = {}
-        now = int(time.time())
-
-        for option, option_var, thread in results:
-            identifier = option.identifier
-            value = option_var.value
-            tid = option_var.tid
-
-            # Parse ThreadMeta
-            if "thread_meta" not in mod_info[tid]:
-                mod_info[tid]["thread_meta"] = {
-                    "tid": tid,
-                    "title": thread.subject,
-                    "uid": thread.authorid,
-                    "fid": thread.fid,
-                    "featured_level": ThreadFeaturedLevel.from_digest(thread.digest),
-                    "views": thread.views,
-                }
-
-            # Parse AdminNotes
-            if "admin_notes" not in mod_info[tid]:
-                mod_info[tid]["admin_notes"] = {}
-            if identifier == "modIndexComment":
-                mod_info[tid]["admin_notes"]["mod_index_comment"] = value
-                continue
-            if identifier == "adminThreadComment":
-                mod_info[tid]["admin_notes"]["thread_comment"] = value
-                continue
-
-            # Parse ModInfo
-            if "mod_info_type" not in mod_info[tid]:
-                mod_info[tid]["mod_info_type"] = ModInfoType.from_sortid(
-                    option_var.sortid)
-            if "mod_publish_urls" not in mod_info[tid]:
-                mod_info[tid]["mod_publish_urls"] = [get_thread_url(tid)]
-
-            if identifier in self.mod_info_identifier_mapping:
-                mod_info[tid][self.mod_info_identifier_mapping[identifier]] = value
-                continue
-
-            if identifier == "modAiDeclaration":
-                if (option_var.sortid == thread.sortid and option_var.fid == thread.fid
-                        and is_public_ai_option(option, option_var, now)):
-                    mod_info[tid]["mod_ai_declaration"] = parse_mod_ai_declaration(value, tid)
-                continue
-            if tid in self.releases and identifier in ('modReleaseFilesMapping', 'modAllowDirectDownload'):
-                continue
-            if identifier == "modReleaseFilesMapping":
-                mod_info[tid]["mod_releases"] = parse_mod_releases(value, game_versions, tid)
-                continue
-            if identifier == "modAllowDirectDownload":
-                if option.optionid not in direct_download_choices:
-                    try:
-                        direct_download_choices[option.optionid] = ForumTypeOption.extract_choices_from_rules(option.rules)
-                    except (ValueError, TypeError, KeyError, AttributeError):
-                        logger.warning("modAllowDirectDownload 选项 %s 的 choices 无法解析，默认不允许直链", option.optionid)
-                        direct_download_choices[option.optionid] = {}
-                choices = direct_download_choices[option.optionid]
-                mod_info[tid]["mod_allow_direct_download"] = choices.get(value) == "是"
-                continue
-
-            if identifier == "modName_cn":
-                mod_info[tid]["mod_name_cn"] = value.strip().replace("\\", "")
-                continue
-            if identifier == "modName_en":
-                mod_info[tid]["mod_name_en"] = value.strip().replace("\\", "")
-                continue
-            if identifier == "modAuthor":
-                mod_info[tid].setdefault("mod_author_names", set())
-                names = set()
-                for name in value.split(","):
-                    stripped_name = name.strip()
-                    if stripped_name:
-                        names.add(stripped_name)
-                mod_info[tid]["mod_author_names"] |= names
-                continue
-            if identifier == "modTranslator":
-                mod_info[tid].setdefault("mod_translator_names", set())
-                names = set()
-                for name in value.split(","):
-                    stripped_name = name.strip()
-                    if stripped_name:
-                        names.add(stripped_name)
-                mod_info[tid]["mod_translator_names"] |= names
-                continue
-            if identifier == "modDependency":
-                mod_info[tid].setdefault("mod_dependency_names", set())
-                mod_names = set()
-                for dependency_id in value.split():
-                    if dependency_id in mod_dependencies:
-                        name = mod_dependencies[dependency_id]
-                        if name != "其它":
-                            mod_names.add(name)
-                mod_info[tid]["mod_dependency_names"] |= mod_names
-                continue
-            if identifier == "modDependencyNames":
-                mod_info[tid].setdefault("mod_dependency_names", set())
-                mod_names = set()
-                for name in value.split("\n"):
-                    stripped_name = name.strip()
-                    if stripped_name and stripped_name not in {"无", "无依赖", "未知"}:
-                        mod_names.add(stripped_name)
-                mod_info[tid]["mod_dependency_names"] |= mod_names
-                continue
-            if identifier == "modConflict":
-                mod_info[tid].setdefault("mod_conflict_names", set())
-                mod_names = set()
-                for name in value.split("\n"):
-                    stripped_name = name.strip()
-                    if stripped_name and stripped_name not in {"无", "无冲突", "未知"}:
-                        mod_names.add(stripped_name)
-                mod_info[tid]["mod_conflict_names"] |= mod_names
-                continue
-            if identifier == "modVersion":
-                mod_info[tid].setdefault("mod_game_versions", set())
-                versions = set()
-                for version in value.split("\t"):
-                    if version in game_versions:
-                        versions.add(game_versions[version])
-                mod_info[tid]["mod_game_versions"] |= versions
-                continue
-            if identifier == "modLanguage":
-                # 如果没有值，默认是 other
-                mod_info[tid]["mod_language"] = value or "other"
-                continue
-            if identifier == "modSafeRm":
-                label = mod_safe_rm.get(value)
-                if label is None:
-                    logger.warning(f"帖子 {tid} modSafeRm 值 {value!r} 不在选项表中，跳过该字段")
-                    continue
-                mod_info[tid]["mod_safe_remove"] = label == "是"
-                continue
-            if identifier == "modPublishSite":
-                mod_info[tid]["mod_publish_urls"].append(value)
-                continue
-            if identifier == "modUpdateDate":
-                try:
-                    mod_info[tid]["mod_update_date"] = date_string_to_timestamp(
-                        value.replace("/", "-").replace(".", "-"))
-                except ValueError:
-                    logger.warning(f"帖子 {tid} 中包含无效的日期格式: {value}，将返回-1")
-                    mod_info[tid]["mod_update_date"] = -1
-                continue
-
-        mod_info_objects = []
-        for tid, info in mod_info.items():
-            release = self.releases.get(tid)
-            if release and 'main' in release.entries:
-                main = release.entries['main']
-                files = release.mod_main()
-                info.update(mod_id=main.get('modId'), mod_name_cn=main['name'],
-                    mod_name_en=main.get('nameEn'), mod_category=main['modType'],
-                    mod_short_description=main['description'], mod_language=main['language'],
-                    mod_game_versions=[VERSIONS[v] for v in main['gameVersions']],
-                    mod_author_names=display_names(main['authors'], names),
-                    mod_translator_names=display_names(main['translators'], names),
-                    mod_safe_remove=main['safeRemoval'], mod_releases=files,
-                    mod_version=files[0].mod_version if files else info.get('mod_version', ''),
-                    mod_allow_direct_download=main['allowDirectDownload'])
-                info.pop('mod_ai_declaration', None)
-                if main['aiDeclaration']['status'] != 'undeclared':
-                    info['mod_ai_declaration'] = main['aiDeclaration']
-            if not info.get('mod_releases') and info.get('mod_update_date', -1) <= 0:
-                info['mod_update_date'] = self.threads[tid].dateline or -1
-            info.setdefault('mod_update_date', -1)
-            if "mod_info_type" not in info:
-                logger.warning(f"帖子 {tid} 缺少 mod_info_type，跳过该帖子")
-                continue
-            if "mod_id" not in info or not info["mod_id"]:
-                logger.warning(f"帖子 {tid} 缺少 mod_id，跳过该帖子")
-                continue
-            for field in ("mod_author_names", "mod_translator_names", "mod_game_versions",
-                          "mod_dependency_names", "mod_conflict_names"):
-                if field in info and isinstance(info[field], set):
-                    info[field] = sorted(info[field])
-            mod_info_type = info["mod_info_type"]
-            if mod_info_type == ModInfoType.ORIGINAL:
-                mod_info_objects.append(ModInfoOriginal(**info))
-            elif mod_info_type == ModInfoType.TRANSLATED:
-                mod_info_objects.append(ModInfoTranslated(**info))
-            elif mod_info_type == ModInfoType.REPOSTED:
-                mod_info_objects.append(ModInfoReposted(**info))
-            else:
-                raise ValueError(f"Unknown mod info type: {mod_info_type}")
-
-        def sort_key(mod: ModInfoTypes) -> tuple[str, int]: return (mod.mod_id, mod.thread_meta.tid)
-        mod_info_objects.sort(key=sort_key)
-
-        self.populate_download_counts([m for m in mod_info_objects if m.thread_meta.tid not in self.releases])
-        return mod_info_objects
-
-    def populate_download_counts(self, mods: list[ModInfoTypes]) -> None:
-        from attachments import populate_attachment_metadata
-        populate_attachment_metadata(self.session,
-            ((mod.thread_meta.tid, mod.mod_releases or [], mod.mod_allow_direct_download) for mod in mods),
-            'moddownload')
-
-
-if __name__ == "__main__":
-
-    # 使用上下文管理器确保 session 被正确关闭
-    with get_session_sync() as session:
-        dao = ModDAO(session)
-        mods = dao.get_all_mods()
-        for mod in mods:
-            print(mod.model_dump_json())
+    def populate_download_counts(self, mods):
+        self._populate(((m.thread_meta.tid, m.mod_releases or [], m.mod_allow_direct_download) for m in mods), 'mod')

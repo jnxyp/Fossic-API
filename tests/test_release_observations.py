@@ -183,7 +183,10 @@ def test_nonzero_post_shard_and_metadata(session, defect):
     if defect == 'image': session.execute(detail.update().values(isimage=1))
     session.commit()
     dao = ModDAO(session)
-    dao.get_all_mods()
+    mods = dao.get_all_mods()
+    if defect in ('first', 'duplicate', 'wrong_fid', 'invisible'):
+        assert 1 not in dao.releases and all(m.thread_meta.tid != 1 for m in mods)
+        return
     file = dao.releases[1].files['main'][0]
     assert file.download_count == (0 if defect == 'none' else None)
     assert bool(file.file_name) == (defect == 'none')

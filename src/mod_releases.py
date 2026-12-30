@@ -1,6 +1,6 @@
 """Parse untrusted Discuz release metadata without breaking cache refreshes."""
 
-import json
+from release_data import LEGACY_DEPENDENCY_IDS, decode
 import re
 
 import log
@@ -22,10 +22,20 @@ def unescape_discuz_json(value: str) -> str:
 
 def decode_discuz_json(value):
     """Decode the forum's special-character escaping only after plain JSON fails."""
-    try:
-        return json.loads(value)
-    except ValueError:
-        return json.loads(unescape_discuz_json(value))
+    return decode(value, stored=True, legacy=True)
+
+
+def legacy_dependencies(value, hand_written):
+    """Retain known evidence, distinguishing confirmed none from unresolved history."""
+    keys = list(dict.fromkeys((value or '').split()))
+    texts = [x.strip() for x in hand_written.splitlines() if x.strip() not in {'', '无', '无依赖', '未知'}]
+    if keys == ['none'] and not texts:
+        return [], False
+    refs = [{'refId': k} for k in keys if k in LEGACY_DEPENDENCY_IDS]
+    refs.extend({'text': x} for x in texts)
+    repair = (not keys or 'none' in keys or ('others' in keys) != bool(texts)
+              or any(k not in LEGACY_DEPENDENCY_IDS and k != 'others' for k in keys))
+    return refs or None, repair
 
 
 def parse_mod_releases(

@@ -1,0 +1,71 @@
+[
+  {
+    "tid": 2,
+    "entryKey": "main",
+    "name": "星图 \"Ω\" \\ &quot; 🌠",
+    "nameEn": "Atlas",
+    "source": "repost",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "kind": "mod",
+    "id": "Atlas"
+  },
+  {
+    "tid": 1,
+    "entryKey": "main",
+    "name": "星图 \"Ω\" \\ &quot; 🌠",
+    "nameEn": null,
+    "source": "original",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "kind": "mod",
+    "id": "Atlas"
+  },
+  {
+    "tid": 1,
+    "entryKey": "addon",
+    "name": "附属补丁",
+    "nameEn": "Addon",
+    "source": "original",
+    "language": "chinese",
+    "gameVersions": [
+      "modVersion_098x"
+    ],
+    "kind": "mod",
+    "id": "Extra"
+  },
+  {
+    "tid": 20,
+    "entryKey": "main",
+    "name": "游戏资源",
+    "nameEn": null,
+    "source": "original",
+    "language": "zh-Hans",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "kind": "game",
+    "id": "Game.98"
+  },
+  {
+    "tid": 20,
+    "entryKey": "fix",
+    "name": "兼容包",
+    "nameEn": null,
+    "source": "original",
+    "language": "zh-Hans",
+    "gameVersions": [
+      "modVersion_098x",
+      "modVersion_0985x"
+    ],
+    "kind": "game",
+    "id": "Game.98-fix"
+  }
+]

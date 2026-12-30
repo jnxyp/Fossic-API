@@ -17,7 +17,8 @@ from dao import ModDAO
 from download_stats import DownloadStatsStore, active_tids, checked_count
 from release_observations import observations, update_time
 from db import get_session_sync
-from models import ModInfoTypes, GameInfo
+from models import ModInfoTypes, GameInfo, ModV2, GameV2, ReferenceCandidate, ModRating
+from release_projection import project_v2, references
 from mod_recommendation import calculate_recommendation_score, entry_score
 from mod_index_time import observe_entry_index_times
 from ratings import read_rating_snapshot
@@ -26,6 +27,9 @@ import log
 logger = log.get_logger(__name__)
 MODS = TypeAdapter(list[ModInfoTypes])
 GAMES = TypeAdapter(list[GameInfo])
+MODS_V2 = TypeAdapter(list[ModV2])
+GAMES_V2 = TypeAdapter(list[GameV2])
+REFERENCES = TypeAdapter(list[ReferenceCandidate])
 
 
 def _encode(value):
@@ -37,6 +41,10 @@ class Snapshot:
     responses: Mapping[str, bytes]
     count: int = 0
     last_updated: int = -1
+    thread_count: int = 0
+    entry_count: int = 0
+    v1_only_count: int = 0
+    isolated_count: int = 0
 
 
 def _fetch_with_retries(fetch, session, name):
@@ -64,12 +72,13 @@ class SnapshotCache:
             CONFIG['download_stats']['db_path'])
         self._lock = threading.Lock()
         self._refresh_lock = threading.Lock()
+        self._references = b'[]'
         self._snapshots = {
             'mods': Snapshot(MappingProxyType({
-                'mods': b'[]', 'mods_all': b'[]', 'game_versions': b'[]',
+                'mods': b'[]', 'mods_all': b'[]', 'v2_mods': b'[]', 'v2_mods_all': b'[]', 'game_versions': b'[]',
                 'mod_languages': b'{}', 'mod_categories': b'{}',
             })),
-            'games': Snapshot(MappingProxyType({'games': b'[]'})),
+            'games': Snapshot(MappingProxyType({'games': b'[]', 'v2_games': b'[]'})),
         }
 
     def _collect(self, connection, dao, models, kind, now):
@@ -85,7 +94,14 @@ class SnapshotCache:
         for model in models:
             for file in getattr(model, kind+'_releases') or []:
                 if (model.thread_meta.tid, file.attachment_id) not in current:
-                    file.download_count = file.download_url = None
+                    file.download_count = None
+                elif file.download_count > (1 << 53) - 1:
+                    # Legacy every(isMod) only accepts nonnegative JS-safe integers.
+                    file.download_count = None
+        for tid in batch.keys() & releases.keys():
+            for files in releases[tid].files.values():
+                for file in files:
+                    file.download_count = current.get((tid, file.attachment_id))
         keys = [(tid, key) for tid, item in batch.items() for key in item.entries]
         totals = self.stats_store.get_summaries(connection, list(batch), kind=kind,
                                                current=current, entries=keys)
@@ -103,9 +119,9 @@ class SnapshotCache:
             stats[tid, key] = row
             if tid in releases:
                 release = releases[tid]
-                row['source'] = release.entries[key]['source']
+                row['source'] = release.entries[key].get('source')
                 row['update_at'] = update_time(connection, kind, tid, key, release, now, new_files)
-                if (kind == 'mod' and key == 'main' and tid in by_tid and not release.entries[key]['files']
+                if (kind == 'mod' and key == 'main' and tid in by_tid and not release.supported_files(key)
                         and row['update_at'] is None):
                     row['update_at'] = by_tid[tid].mod_update_date
             elif kind == 'mod':
@@ -127,6 +143,26 @@ class SnapshotCache:
         return _encode(dict(threads=totals['threads'], entries=rows,
                             unallocated=totals['unallocated']))
 
+    def _publishable(self, kind, dao, models, responses, stats, ratings, now):
+        works = project_v2(dao, stats, ratings, kind)
+        if kind == 'mod':
+            responses['v2_mods_all'] = MODS_V2.dump_json(works, exclude_unset=True, warnings='error')
+            responses['v2_mods'] = MODS_V2.dump_json(
+                [w for w in works if w.fid not in CONFIG['fossic']['modding_fids']],
+                exclude_unset=True, warnings='error')
+        else:
+            responses['v2_games'] = GAMES_V2.dump_json(works, exclude_unset=True, warnings='error')
+        # Serialized refreshes: the other section cannot change until this one is published.
+        candidates = REFERENCES.dump_json(references(works), warnings='error')
+        responses['candidates'] = candidates
+        other = self.get_snapshot('games' if kind == 'mod' else 'mods').responses.get('candidates', b'[]')
+        parts = (candidates, other) if kind == 'mod' else (other, candidates)
+        responses['references'] = b'[' + b','.join(p[1:-1] for p in parts if p != b'[]') + b']'
+        v1 = {m.thread_meta.tid for m in models}
+        v2 = {w.tid for w in works}
+        return Snapshot(MappingProxyType(responses), len(models), now, len(v1 | v2), len(works),
+                        len(v1 - v2), len(getattr(dao, 'isolated', ())))
+
     def _fetch_mods(self, session: Session):
         dao = ModDAO(session)
         source_mods = MODS.validate_python(dao.get_all_mods())
@@ -136,7 +172,9 @@ class SnapshotCache:
             'mod_languages': dao.get_mod_languages(),
             'mod_categories': dao.get_mod_categories(),
         }
-        ratings = read_rating_snapshot(session, [m.thread_meta.tid for m in source_mods])
+        tids = {m.thread_meta.tid for m in source_mods} | set(getattr(dao, 'releases', {}))
+        summaries = read_rating_snapshot(session, sorted(tids), getattr(dao, 'acl', None))
+        ratings = {tid: ModRating(score=r['score'], count=r['rating_count']) for tid, r in summaries.items()}
         now = int(time.time())
         with self.stats_store.write_transaction() as connection:
             source_mods, totals, stats = self._collect(connection, dao, source_mods, 'mod', now)
@@ -152,8 +190,7 @@ class SnapshotCache:
                 enriched = mod.__class__.model_validate({**mod.model_dump(),
                     # v1 clients reject null English names, including on original works.
                     'mod_name_en': mod.mod_name_en or '',
-                    'mod_rating': None if rating is None else {
-                        'score': rating['score'], 'count': rating['rating_count']},
+                    'mod_rating': rating,
                     'mod_indexed_at': main['indexed_at'] if main else None,
                     'mod_update_date': (main['update_at'] or -1) if main else mod.mod_update_date,
                     'mod_download_count': summary['total_count'],
@@ -174,7 +211,7 @@ class SnapshotCache:
                     if m.thread_meta.fid not in CONFIG['fossic']['modding_fids']], warnings='error'),
                 **{key: _encode(value) for key, value in metadata.items()},
             }
-            snapshot = Snapshot(MappingProxyType(responses), len(mods), now)
+            snapshot = self._publishable('mod', dao, mods, responses, stats, ratings, now)
         return snapshot
 
     def _fetch_games(self, session: Session):
@@ -182,9 +219,9 @@ class SnapshotCache:
         dao = GameDAO(session)
         games = GAMES.validate_python(dao.get_all_games())
         now = int(time.time())
-        if not games:
-            return Snapshot(MappingProxyType({'games': b'[]',
-                'entry_stats': b'{"threads":{},"entries":[],"unallocated":{}}'}), 0, now)
+        if not games and not dao.releases:
+            responses = {'games': b'[]', 'entry_stats': b'{"threads":{},"entries":[],"unallocated":{}}'}
+            return self._publishable('game', dao, [], responses, {}, {}, now)
         with self.stats_store.write_transaction() as connection:
             games, totals, stats = self._collect(connection, dao, games, 'game', now)
             for game in games:
@@ -195,7 +232,7 @@ class SnapshotCache:
                 game.game_excluded_download_count = checked_count(game.game_download_count - sum(displayed.values()))
             responses = {'games': GAMES.dump_json(games, warnings='error'),
                          'entry_stats': self._report(totals, stats)}
-            snapshot = Snapshot(MappingProxyType(responses), len(games), now)
+            snapshot = self._publishable('game', dao, games, responses, stats, {}, now)
         return snapshot
 
     def refresh(self, session: Session | None = None) -> dict[str, bool]:
@@ -207,6 +244,7 @@ class SnapshotCache:
                 if snapshot is not None:
                     with self._lock:
                         self._snapshots[name] = snapshot
+                        self._references = snapshot.responses.get('references', self._references)
                     logger.info('SnapshotCache %s 刷新完成，共 %s 项', name, snapshot.count)
         return result
 
@@ -216,6 +254,10 @@ class SnapshotCache:
 
     def get_response(self, section: str, name: str) -> bytes:
         return self.get_snapshot(section).responses[name]
+
+    def get_references(self) -> bytes:
+        with self._lock:
+            return self._references
 
     def get_status(self) -> dict:
         now = int(time.time())
@@ -228,6 +270,10 @@ class SnapshotCache:
             parts[name] = {
                 'status': 'ok' if updated >= 0 and now - updated <= interval * 2 else 'expired',
                 'count': snapshot.count,
+                'thread_count': snapshot.thread_count,
+                'entry_count': snapshot.entry_count,
+                'v1_only_count': snapshot.v1_only_count,
+                'isolated_count': snapshot.isolated_count,
                 'last_updated': updated,
                 'last_updated_iso': datetime.datetime.fromtimestamp(updated, tz=datetime.timezone.utc).isoformat()
                     if updated >= 0 else None,

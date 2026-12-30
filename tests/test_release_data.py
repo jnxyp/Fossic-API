@@ -382,13 +382,21 @@ def test_array_limits(field, count):
     ({'name': 'bad\0text'}, 'invalid text'),
     ({'unknown': 1}, 'unknown property'),
     ({'dependencies': [{'text': 'Atlas', 'refId': 'Atlas'}]}, 'invalid reference'),
-    ({'gameVersions': ['modVersion_098x']}, 'unselected game version'),
 ])
 def test_entry_fields(change, error):
     data = json.loads(fixture(1))
     data['entries'][0].update(change)
     with pytest.raises(ReleaseDataError, match=error):
         release.read(compact(data), 1, 'migration')
+
+
+def test_migration_preserves_unselected_versions_but_new_writes_reject():
+    data = json.loads(fixture(1))
+    data['entries'][0]['gameVersions'] = ['modVersion_098x']
+    for mode in ('strict', 'draft'):
+        with pytest.raises(ReleaseDataError, match='unselected game version'):
+            release.read(compact(data), 1, mode)
+    assert len(release.read(compact(data), 1, 'migration')['entries'][0]['files'][0]['gameVersions']) == 2
 
 
 def test_context_hidden_and_cycle():

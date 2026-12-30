@@ -1,0 +1,26 @@
+[
+  {
+    "game_download_count": 6,
+    "game_excluded_download_count": 6,
+    "game_release_name": "游戏资源",
+    "game_release_version": "多版本",
+    "game_author_names": [
+      "小星",
+      "外部作者",
+      "用户已不可用（UID 4000000000）"
+    ],
+    "game_allow_direct_download": true,
+    "game_publish_urls": [
+      "https://www.fossic.org/thread-20-1-1.html"
+    ],
+    "game_releases": [],
+    "thread_meta": {
+      "title": "游戏 (中文) \"测试\"",
+      "tid": 20,
+      "uid": 3,
+      "fid": 39,
+      "featured_level": 3,
+      "views": 100
+    }
+  }
+]
