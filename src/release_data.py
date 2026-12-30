@@ -425,15 +425,21 @@ def conflicting_aids(entries: list[Any]) -> set[int]:
     return conflicts
 
 
-def _download_projection(stored: str | bytes, sortid: int, requested: int | None) -> dict[int, _Object]:
+def project_entries(stored: str | bytes, sortid: int, requested: int | None = None):
     data = decode(stored, stored=True)
     _check(isinstance(data, dict) and isinstance(data.get('entries'), list), 'expected entries')
     conflicts = conflicting_aids(data['entries'])
     # Match PHP's unconditional veto before validating the envelope.
     if requested is not None and requested in conflicts:
-        return {}
+        return [], conflicts, False
+    size = len(data['entries'])
     _validate(data, sortid, 'migration', conflicts=conflicts)
-    return {file['aid']: entry for entry in data['entries'] for file in entry['files']
+    return data['entries'], conflicts, len(data['entries']) == size
+
+
+def _download_projection(stored: str | bytes, sortid: int, requested: int | None) -> dict[int, _Object]:
+    entries, conflicts, _ = project_entries(stored, sortid, requested)
+    return {file['aid']: entry for entry in entries for file in entry['files']
             if file['aid'] not in conflicts}
 
 

@@ -10,7 +10,7 @@ import main
 import cache
 from cache import snapshot_cache, SnapshotCache
 from game_releases import GameDAO, parse_game_releases, STARSECTOR_AUTHOR_NAMES
-from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment, ATTACHMENT_DETAILS
+from tables import FORUM_POST, ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment, ATTACHMENT_DETAILS
 from test_mods_integration import session, rules
 
 ENTRY = dict(aid=900, isFullGame=True, gameVersion='0.98', platform='windows',
@@ -37,10 +37,11 @@ def games(session):
                 (147,'汉化版 (测试)'),(148,'v2026.10.15-master')]:
             session.add(ForumTypeOptionVar(sortid=sortid, tid=tid, fid=fid,
                 optionid=oid, expiration=0, value=value))
-    session.add_all([ForumAttachment(aid=900,tid=20,downloads=10,tableid=7),
-                     ForumAttachment(aid=901,tid=20,downloads=0,tableid=2)])
+    session.execute(FORUM_POST.insert(), dict(tid=20, fid=39, pid=120, first=1, invisible=0))
+    session.add_all([ForumAttachment(aid=900,tid=20,pid=120,downloads=10,tableid=7),
+                     ForumAttachment(aid=901,tid=20,pid=120,downloads=0,tableid=2)])
     for aid, shard in [(900,7),(901,2)]:
-        session.execute(ATTACHMENT_DETAILS[shard].insert(),dict(aid=aid,tid=20,
+        session.execute(ATTACHMENT_DETAILS[shard].insert(),dict(aid=aid,tid=20,pid=120,
             filename='游戏 (中文) "测试" &quot;.zip',filesize=195,isimage=0,dateline=1792121804))
     session.commit()
     return session

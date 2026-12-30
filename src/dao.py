@@ -7,7 +7,8 @@ from config import CONFIG
 from db import get_session_sync
 import log
 from models import ModInfoOriginal, ModInfoReposted, ModInfoTranslated, ModInfoType, ModInfoTypes, ThreadFeaturedLevel
-from release_data import non_legacy_tids
+from release_data import VERSIONS
+from release_observations import load_releases, member_names, display_names
 from mod_releases import parse_mod_releases
 from mod_ai_declaration import parse_mod_ai_declaration, is_public_ai_option
 from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment
@@ -53,18 +54,22 @@ class ModDAO(BaseDAO):
                      .join(ForumTypeOptionVar, col(ForumTypeOption.optionid) == col(ForumTypeOptionVar.optionid))
                      .where(col(ForumTypeOptionVar.sortid).in_([1, 2, 3]))
                      .join(ForumThread, col(ForumThread.tid) == col(ForumTypeOptionVar.tid))
-                     .where(col(ForumThread.sortid) != 0)
+                     .where(col(ForumThread.sortid) == col(ForumTypeOptionVar.sortid))
+                     .where(col(ForumThread.fid) == col(ForumTypeOptionVar.fid))
                      .where(col(ForumThread.displayorder) >= 0)
                      .where(col(ForumThread.fid).in_(FIDS))
                      .order_by(col(ForumTypeOptionVar.tid).desc()))
 
+        if CONFIG['fossic']['release_data_only']:
+            statement = statement.where(col(ForumTypeOption.identifier).notin_(
+                ['modReleaseFilesMapping', 'modAllowDirectDownload']))
         results = self.session.exec(statement).all()
 
         # Select the source before processing any legacy rows, regardless of SQL ordering.
-        non_legacy = non_legacy_tids(
-            (row.tid, row.value) for option, row, thread in results
-            if option.identifier == 'releaseData' and row.sortid == thread.sortid
-        )
+        self.releases = load_releases(self.session,
+            ((thread, option, row) for option, row, thread in results), 'mod')
+        names = member_names(self.session, self.releases)
+        self.threads = {thread.tid: thread for _, _, thread in results}
         mod_info = defaultdict(dict)  # {tid: dict(ModInfo)}
         direct_download_choices = {}
         now = int(time.time())
@@ -111,7 +116,7 @@ class ModDAO(BaseDAO):
                         and is_public_ai_option(option, option_var, now)):
                     mod_info[tid]["mod_ai_declaration"] = parse_mod_ai_declaration(value, tid)
                 continue
-            if tid in non_legacy and identifier in ('modReleaseFilesMapping', 'modAllowDirectDownload'):
+            if tid in self.releases and identifier in ('modReleaseFilesMapping', 'modAllowDirectDownload'):
                 continue
             if identifier == "modReleaseFilesMapping":
                 mod_info[tid]["mod_releases"] = parse_mod_releases(value, game_versions, tid)
@@ -212,6 +217,25 @@ class ModDAO(BaseDAO):
 
         mod_info_objects = []
         for tid, info in mod_info.items():
+            release = self.releases.get(tid)
+            if release and 'main' in release.entries:
+                main = release.entries['main']
+                files = release.mod_main()
+                info.update(mod_id=main.get('modId'), mod_name_cn=main['name'],
+                    mod_name_en=main.get('nameEn'), mod_category=main['modType'],
+                    mod_short_description=main['description'], mod_language=main['language'],
+                    mod_game_versions=[VERSIONS[v] for v in main['gameVersions']],
+                    mod_author_names=display_names(main['authors'], names),
+                    mod_translator_names=display_names(main['translators'], names),
+                    mod_safe_remove=main['safeRemoval'], mod_releases=files,
+                    mod_version=files[0].mod_version if files else info.get('mod_version', ''),
+                    mod_allow_direct_download=main['allowDirectDownload'])
+                info.pop('mod_ai_declaration', None)
+                if main['aiDeclaration']['status'] != 'undeclared':
+                    info['mod_ai_declaration'] = main['aiDeclaration']
+            if not info.get('mod_releases') and info.get('mod_update_date', -1) <= 0:
+                info['mod_update_date'] = self.threads[tid].dateline or -1
+            info.setdefault('mod_update_date', -1)
             if "mod_info_type" not in info:
                 logger.warning(f"帖子 {tid} 缺少 mod_info_type，跳过该帖子")
                 continue
@@ -235,7 +259,7 @@ class ModDAO(BaseDAO):
         def sort_key(mod: ModInfoTypes) -> tuple[str, int]: return (mod.mod_id, mod.thread_meta.tid)
         mod_info_objects.sort(key=sort_key)
 
-        self.populate_download_counts(mod_info_objects)
+        self.populate_download_counts([m for m in mod_info_objects if m.thread_meta.tid not in self.releases])
         return mod_info_objects
 
     def populate_download_counts(self, mods: list[ModInfoTypes]) -> None:

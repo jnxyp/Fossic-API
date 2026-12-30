@@ -17,8 +17,11 @@ def freshness_bonus(update_timestamp: int | None, *, now: int) -> float:
 
 def calculate_recommendation_score(mod: ModInfoTypes, *, now: int) -> float:
     """Return one finite score per Mod, independent of filters and language."""
-    score = math.log10(1 + mod.mod_download_count) + freshness_bonus(
-        mod.mod_update_date, now=now)
+    return entry_score(mod.mod_download_count, mod.mod_update_date, now=now)
+
+
+def entry_score(total: int, update_at: int | None, *, now: int) -> float:
+    score = math.log10(1 + total) + freshness_bonus(update_at, now=now)
     if not math.isfinite(score) or score < 0:
         raise ValueError('Invalid Mod recommendation score')
     return score

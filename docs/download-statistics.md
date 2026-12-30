@@ -1,83 +1,48 @@
-# Mod 持久下载统计
+# 作品与帖子下载账本
 
-下载统计由后端快照刷新流程维护，不新增统计查询接口。
+Mod 和游戏共用 `DownloadStatsStore`，按 `kind` 分表，按 `(tid, entryKey)` 识别作品。没有 HTTP 统计写入口。论坛查询只读；生产切换两类写入时一并设置 `RELEASE_DATA_ONLY=true`，从查询中排除旧映射与直链开关（含 42/45）。兼容模式仅在 `releaseData` 没有记录或唯一记录为空串时读取旧映射，非空损坏或重复值不回退。
 
-## 统计规则
+## 采集与对账
 
-以 `thread_meta.tid` 为发布项主键，原创/汉化/转载不同帖子独立；`mod_id` 不作为主键。附件账本按 `(tid, attachment_id)` 唯一。所有游戏版本累计，当前与历史附件贡献均参与总量。
+1. 按当前 `sortid`、`fid` 和版块范围读取。先对完整原始 `entries` 扫描 `conflicting_aids`，坏项也能否决共享附件，`requiresPackage` 只引用、不占有。单项损坏不移除其他作品的历史；冲突 aid 禁直链、冻结并告警。直链仅取本项持久化的 `allowDirectDownload`，隐藏、关闭直链和 v1 无法表示都不影响采集。
+2. 批量核验附件主表 `aid/tid/pid/tableid`，按 `posttableid` 到真实首帖表查唯一 `first=1`、同版块可见首帖。附件分表 0 到 9 的 `aid/tid/pid` 必须一致，且为非图片、有非空文件名、非负大小和合法计数。仅合格附件下发 `download_count`；未知为 null，真实零为 0。上传时间未知不伪造日期。
+3. 每类一次全量采集，Mod 包括 Modding。`apply_observations` 输入每帖作品和附件，输出当轮 `(tid, aid) → 源计数`。同包多版本、多环境只入账一次，来源矛盾时不挑一个数入账。`H' = max(H, source_count)`，周期增量为 `H' - H`。同一包转给另一作品时连同历史整体重分类。换包、取消登记或源回退冻结差额，重登只补超过高水位部分。删除作品或归属歧义才移入未分配余额。退出索引不清账。
+4. `get_summaries` 返回 `threads[tid]`、`entries[tid, entry_key]`、`unallocated[tid]`。每层 `current_count` 为 R（当前唯一有效源数之和），`total_count` 为 T（累计），`excluded_count` 为 E（T − R）。逐附件核对 `Σ周期增量 = H`，逐作品和帖子核对 `R + E = T` 且 `E ≥ 0`，另核对 `Σ作品 T + 未分配 T = 帖 T`。没有传入当前观测时只对历史账，R 取 0。`SnapshotCache` 内部 `entry_stats` 保存可供投影的同轮两层对账结果。v1 仅显示可表达的主项，帖级累计不裁剪，v1 的排除量还包括其未展示的文件。
 
-```text
-delta = max(0, 本轮有效源计数 - 已入账高水位)
-高水位 = max(旧高水位, 本轮有效源计数)
+周期为北京时间 UTC+8 自然日 `[period_start,period_end)`，存 Unix 秒。首次采集全额入账；合法零增长也记录，缺测不写零，不重叠。停机增长归入恢复周期，不推断精确下载时间。版本归属沿用原桶，失效后按稳定版本键选择，内部小计不在 `/mods` 公开。
+
+## SQLite 与发布
+
+`src/download_stats.py` 的 `SCHEMA` 是 v1 原三表和两索引。保持 `PRAGMA user_version=1`；空库和已有 v1 库都在写锁下执行 `initialize_extensions`。未知版本、非空无版本库或损坏库拒绝启动。原表持续写入，旧写入器追加后重开补齐缺失的 `main` 归属和[首次收录时间](mod-index-time.md)，不覆盖既有归属和 NULL。
+
+| 表 | 用途 |
+| --- | --- |
+| `{mod,game}_download_totals` | 每帖累计、开始和最后观测时间 |
+| `{mod,game}_download_attachments` | `(tid, attachment_id)` 高水位与版本桶 |
+| `{mod,game}_download_attachment_stats` | 每附件每周期增量，不存作品键 |
+| `{mod,game}_download_owners` | 当前 `assigned / removed / ambiguous` 归属，按 `(tid,entry_key)` 建索引，周期按附件 JOIN 此表 |
+| `mod_index_state`、`mod_index_times`、`mod_entry_index_times` | 首轮基线、帖级与作品级首次收录 |
+| `release_entry_updates` | 每类每项首次观测与自动更新时间，独立于正式收录 |
+| `release_download_transfers`、`release_download_transfer_items` | 转区阶段、两方向冻结清单与历史余额 |
+
+单实例调度。读取论坛后，每类独立执行 `BEGIN IMMEDIATE`、重查转区、采集与对账、评分和响应编码、提交、原子发布。失败回滚并保留该类旧快照。WAL、外键、`synchronous=FULL`、默认锁等待 5 秒；正常刷新不创建缺失的库。计数上限为 2^63−1。
+
+## 与论坛 #107 交接
+
+本地 CLI 只操作已初始化的 SQLite。按帖保存 `scripts/release-transfer.php prepare` 的原始 JSON 至私有目录，以下命令从仓库根目录执行，设 `PYTHONPATH=src`，`$DB`、`$PLAN` 指向数据库和该 JSON。仅在版主确认单一 main 归属、核对分类、版本和附件后使用确认参数。禁止在移交期间运行旧写入器。
+
+```bash
+python -m download_transfer plan --db "$DB" --plan "$PLAN"
+python -m download_transfer prepare --db "$DB" --plan "$PLAN" --moderator-confirmed > frozen.json
+# PHP apply --ack frozen.json；如中断用 PHP resume，确认已 refreshed
+python -m download_transfer commit --db "$DB" --plan "$PLAN" --moderator-confirmed > settled.json
+# PHP finalize --ack settled.json
+python -m download_transfer verify --db "$DB" --plan "$PLAN"
 ```
 
-- 新附件旧高水位为0；首次上线、后来补登记的已有下载数全部计入本轮周期，不区分历史基线。
-- **取消登记后，即使源文件仍在，也停止跟踪**，冻结已入账贡献。不会查询未登记的历史附件或扫描本帖所有文件。
-- 重新登记沿用账本，只补超过旧高水位的差额；退出期间的增长无法分拆，补入重新登记所在周期。
-- 删除、归属不匹配、未知或无效计数不减历史；0是有效观测。源计数回退保留高水位并告警，追平前不新增，不自动识别重置。
-- 整个帖子退出索引后保留统计、暂停采集；返回后继续。含Modding全量先采集，再派生默认列表，不受请求筛选影响。
-- 论坛校验仍由既有 DAO/附件元数据填充完成；统计直接复用同轮 release.download_count，不增加论坛SQL，也不改变文件元数据、直链权限及null语义。
+回执含 `transfer_id`（默认 `batch:tid`）、`tid`、`source_kind`、`target_kind`、`source_revision`、`target_revision`、`phase`、`items`。#107 的 `revision` 是目标版，源版减一。原样关联 `batch/token`，输出 `direction`、`entryKey=main`、`singleOwner`、`moderatorConfirmed`，`aids/highWater` 严格对应 PHP 首帖清单，未入账取零；`items` 还包括已删除包。不要公开回执。
 
-### 游戏版本
-
-同一帖子可将一个附件关联到多个游戏版本。两种列表视图均保留原始发布顺序和全部有效映射；累计、周期增量及当前有效下载量均按帖内附件 ID 去重。内部版本小计只归入一个版本：原账本版本仍在有效映射中时沿用，否则取当前 `game_version_id` 字典序最小者，避免发布行重排改变归属。该规则不表示游戏版本的新旧或下载者的实际选择。
-
-取消登记保留最后归属；同版本换文件则新旧贡献一起保留。作者把同aid从A改到B时，整个历史贡献改归B，不增加总量或产生虚假增量；本轮源计数的真实增加仍正常入账。版本小计会因重新归类发生迁移，不等于总量下降。未来按版本统计历史周期同样使用最后有效归属，不保存归属时间线。
-
-同轮同一附件的下载数不一致（包括有效值与 null 混用），或同一附件同一版本 ID 的名称冲突时，刷新失败并保留旧快照。名称更新选同版本最近有效观测值。不会从mod_game_versions整体声明推断附件版本。
-
-## `/mods` 字段
-
-原创/汉化/转载均公开以下累计字段；按游戏版本的下载汇总暂不公开，内部账本与版本统计继续保留：
-
-| 字段 | 类型 | 语义 |
-|---|---|---|
-| mod_download_count | 非负整数 | 本帖全部已入账附件贡献，包括冻结历史 |
-| mod_excluded_download_count | 非负整数 | 未被当前releases有效计数覆盖的历史贡献 |
-
-```json
-{
-  "mod_download_count": 1700,
-  "mod_excluded_download_count": 1000,
-  "mod_releases": [
-    {"attachment_id": 20002, "game_version_id": "v98", "download_count": 700}
-  ]
-}
-```
-
-示例为局部字段，版本ID为示意。公开响应的对账恒等式：
-
-```text
-R = 当前返回releases有效下载计数按aid去重之和（null不参与）
-E = mod_download_count - R
-R + mod_excluded_download_count = mod_download_count
-```
-
-E不单独入库、不重复入账。正常时就是删除/排除或当前无有效计数附件的历史贡献；**源计数回退时，也包含在册附件历史高水位与当前源数的差额**。例如总量1700、冻结旧附件1000、在册附件从700退至650：总量仍1700，R=650，E=1050；这不是物理删除文件计数。负E直接令本轮失败，不能用max(0,...)掩盖错误。
-
-`mod_releases[].download_count`仍为真实源数或null；`mod_game_versions`仍为当前兼容声明。推荐分改用持久mod_download_count，公式5分/15天不变，跨版本统一计分。默认和完整列表复用同一结果，不改变数组顺序。时间仍复用 `/status.cache.mods.last_updated`，不加calculated_at、周期查询接口或日期参数。
-
-## 三张表及一致性
-
-按最后有效游戏版本归属的累计小计仍在内部汇总及对账，包含历史版本，不影响采集和持久化；`/mods` JSON 和 OpenAPI 均不提供 `mod_download_counts_by_game_version`，也不增加版本统计查询接口。
-
-权威DDL在 `src/download_stats.py::SCHEMA`，首版 `PRAGMA user_version=1`。不与论坛SQLModel metadata共享。
-
-| 表 | 主键 | 主要列 |
-|---|---|---|
-| mod_download_totals | tid | total_download_count, tracking_started_at, last_observed_at |
-| mod_download_attachments | tid, attachment_id | game_version_id, game_version, counted_download_count, first_observed_at, last_observed_at |
-| mod_download_attachment_stats | tid, attachment_id, period_start | period_end, download_increment, first_observed_at, last_observed_at |
-
-有外键，不设置删除级联；所有计数约束为SQLite非负整数（最多2^63−1），溢出不提交。版本索引 `(tid,game_version_id)`，周期索引 `(tid,period_start)`。
-
-周期为 `[period_start,period_end)` Unix秒。第一版 `get_stats_period(now)` 取北京时间UTC+8自然日，字段与表名不绑定daily。未来改粒度必须在明确边界接续，旧周期不能重叠，同起点不同终点不能覆盖；粗粒度历史不能恢复为细粒度。当前不提供随意改粒度配置。
-
-有效观测且无增长也写0并更新时间；退出登记、缺失、无效不伪造0或更新附件观测时间。缺行不等于0，有行不等于周期全程连续采集。全局停机后的增长计入恢复周期，不回填。轮询间隔中先增长后删除的数字和上线前已丢失附件无法恢复，不是精确事件账单或滚动24小时。
-
-快照刷新顺序：论坛所有读取→统一now→BEGIN IMMEDIATE→账本/周期/总量更新→汇总及对账→评分、模型校验和全部响应编码→COMMIT→发布快照。总量必须等于附件贡献和、周期增量和、各版本小计和。SQLite错误、溢出、对账或编码失败回滚，保留旧Mod快照和时间；游戏独立刷新。不能故障回退瞬时求和。
-
-每操作独立连接，foreign_keys=ON，synchronous=FULL，WAL，默认锁等待5秒；运行期使用mode=rw，文件丢失不会静默重建。初始化失败阻止启动，未知版本/非空未标记库/损坏库不重建。数据库提交和内存发布不是跨资源事务；提交后进程退出，下次高水位保证不重复入账。只支持单采集实例，不能额外启动多个workers争抢调度。
+`prepared` 双侧停采，旧账仍有效。`commit` 核对冻结高水位，在同一事务接管全部历史，源账归档并从有效汇总排除。晚到的 300 秒旧刷新也须过写锁。两类列表最多允许短暂共存一轮。中断用同一计划重跑或 `verify` 取回回执。仅在确认 PHP **尚未切换**时使用 `abort --moderator-confirmed` 解冻；已切换须完成正向移交。回滚使用原计划执行 `reverse --moderator-confirmed` 输出反向 frozen，交 PHP `rollback`；确认 `reverse-refreshed` 后执行 `commit --reverse --moderator-confirmed`，再交 PHP `finalize` 并 `verify --reverse`。各命令均需相同 `--db` 与 `--plan`。反向移交包括游戏侧新增贡献。
 
 ## 本地与Compose前置条件
 
@@ -92,11 +57,11 @@ $env:PYTHONUTF8='1'
 
 Compose强制容器路径 `/data/download-stats.sqlite3`，新增 `./data:/data`；`.env.sample`的本地相对路径不会覆盖容器路径。根目录及源码仍只读，持久数据只用bind mount。部署前先核对实际镜像运行UID/GID（当前Dockerfile定义10001:10001），为专用data及backups目录赋正确属主和合理权限；不递归修改其他目录。不要直接compose up让Docker生成root属主目录后再以777兜底。
 
-论坛账号权限不变。数据库/WAL/SHM及备份从Git和Docker构建上下文排除。
+论坛只读账号须能查询实际首帖分表和附件表；对 `pre_common_member` 仅直接授予 `uid, username, status` 三列 SELECT。数据库/WAL/SHM及备份从Git和Docker构建上下文排除。
 
 ## 一致性备份及恢复
 
-提供本地管理命令（不是HTTP接口），使用sqlite3 backup API，并校验备份；先写同目录临时文件、成功后原子替换旧备份。默认最长120秒，失败保留旧文件，不创建源库，禁止覆盖源库或带journal侧文件的活跃目标。备份目录需提前按服务用户准备，不允许其他进程同时写同一备份目标。
+提供本地管理命令（不是HTTP接口），使用sqlite3 backup API，并对所有扩展表所在副本执行 quick_check、foreign_key_check 和两类逐附件及帖级历史守恒检查（含归档）；先写同目录临时文件、成功后原子替换旧备份。默认最长120秒，失败保留旧文件，不创建源库，禁止覆盖源库或带journal侧文件的活跃目标。备份目录需提前按服务用户准备，不允许其他进程同时写同一备份目标。
 
 ```bash
 # 以下命令从仓库根目录运行；具体生产执行须先读节点README
@@ -111,7 +76,7 @@ docker compose exec -T fossic-api python -m download_stats \
 
 部署时将上面的备份命令放在现有Restic采集之前，要求成功后才执行后续备份，非零退出不能静默忽略。Restic保留一致性产物，排除活跃主库及WAL/SHM以免把非一致副本当成恢复依据。实际hook/cron、排除规则和时区在SRE仓库节点专属Restic配置中维护，**本PR不修改服务器或该仓库**，未接好前不得宣称已纳入一致性备份。
 
-恢复先停API，在隔离目录恢复备份、检查user_version/quick_check/foreign_key_check及四项总量一致性；通过后再切换为live数据库，检查UID/GID，确认不存在混用的旧WAL/SHM，再启动。不能向运行中的live路径直接覆盖。从旧备份恢复可能丢失备份后的贡献，需记录恢复点，不能声称绝不回退。代码回滚保留data和备份，旧代码不会维护统计且可能重新展示瞬时评分；再次启用新版沿账本继续。
+恢复先停API，在隔离目录恢复备份、检查user_version/quick_check/foreign_key_check及四项总量一致性；通过后再切换为live数据库，检查UID/GID，确认不存在混用的旧WAL/SHM，再启动。不能向运行中的live路径直接覆盖。从旧备份恢复可能丢失备份后的贡献，需记录恢复点，不能声称绝不回退。代码回滚保留data和备份，旧写入器不识别转区隔离，须先完成相应回迁再回滚；再次启用新版沿账本继续。
 
 ## 验证与发布边界
 

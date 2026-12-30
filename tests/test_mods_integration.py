@@ -10,7 +10,7 @@ import main
 from cache import snapshot_cache, SnapshotCache
 from dao import ModDAO
 from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar
-from tables import ForumAttachment, ATTACHMENT_DETAILS
+from tables import ForumAttachment, ATTACHMENT_DETAILS, FORUM_POST
 from models import ModRelease
 from rating_fixtures import create_rating_schema
 from sqlalchemy import event
@@ -50,6 +50,7 @@ def session():
             session.add(ForumThread(tid=tid, fid=fid, sortid=sortid, author='author',
                                     authorid=1, subject='test', digest=0, recommends=0, heats=28, views=1000,
                                     displayorder=displayorder))
+            session.execute(FORUM_POST.insert(), dict(tid=tid, fid=fid, pid=100+tid, first=1, invisible=0))
             values = {**fields, 'modType': 'utility', 'modVersion': 'modVersion_098x',
                       'modSafeRm': '1', 'modLanguage': 'zh'}
             if tid != 2:
@@ -62,6 +63,10 @@ def session():
                 if name in values:
                     session.add(ForumTypeOptionVar(sortid=sortid, tid=tid, fid=fid,
                                                   optionid=optionid, expiration=0, value=values[name]))
+        session.commit()
+        session.execute(ATTACHMENT_DETAILS[0].insert(), [
+            dict(aid=aid, tid=tid, pid=100+tid, filename='test.zip', filesize=10, isimage=0)
+            for aid, tid in [(123, 1), (124, 1), (125, 4)]])
         session.commit()
         yield session
     engine.dispose()
@@ -162,10 +167,10 @@ def test_translators_survive_response_cache(session, monkeypatch, translators):
 
 
 def test_download_counts_skip_invalid_without_losing_valid(session):
-    session.add_all([ForumAttachment(aid=123, tid=1, downloads=620),
-                     ForumAttachment(aid=124, tid=1, downloads=0),
-                     ForumAttachment(aid=125, tid=999, downloads=900),
-                     ForumAttachment(aid=126, tid=1, downloads=-1)])
+    session.add_all([ForumAttachment(pid=101, aid=123, tid=1, downloads=620),
+                     ForumAttachment(pid=101, aid=124, tid=1, downloads=0),
+                     ForumAttachment(pid=101, aid=125, tid=999, downloads=900),
+                     ForumAttachment(pid=101, aid=126, tid=1, downloads=-1)])
     option = session.get(ForumTypeOptionVar, (1, 1, 46, 39))
     option.value = json.dumps([{'aid': aid, 'gameVersion': 'modVersion_098x', 'modVersion': '1'}
                                for aid in [123, 124, 125, 126, 127, 123]])
@@ -183,14 +188,14 @@ def test_download_file_details_and_author_switch(session):
     mod = ModDAO(session).get_all_mods()[0]
     mod.mod_releases = [ModRelease(attachment_id=aid, game_version_id='v', game_version='0.98', mod_version='1')
                         for aid in range(123, 130)]
-    session.add_all([ForumAttachment(aid=aid, tid=1 if aid != 128 else 9, downloads=0, tableid=2)
+    session.add_all([ForumAttachment(pid=101, aid=aid, tid=1 if aid != 128 else 9, downloads=0, tableid=2)
                      for aid in range(123, 129)])
     session.execute(ATTACHMENT_DETAILS[2].insert(), [
-        dict(aid=123, tid=1, filename='测试.zip', filesize=1024, isimage=0, dateline=1704067200),
-        dict(aid=125, tid=9, filename='跨帖.zip', filesize=1, isimage=0, dateline=1704067200),
-        dict(aid=126, tid=1, filename='图片.png', filesize=1, isimage=1, dateline=1704067200),
-        dict(aid=127, tid=1, filename='异常.zip', filesize=-1, isimage=0, dateline=1704067200),
-        dict(aid=128, tid=9, filename='其他帖子.zip', filesize=1, isimage=0, dateline=1704067200),
+        dict(pid=101, aid=123, tid=1, filename='测试.zip', filesize=1024, isimage=0, dateline=1704067200),
+        dict(pid=101, aid=125, tid=9, filename='跨帖.zip', filesize=1, isimage=0, dateline=1704067200),
+        dict(pid=101, aid=126, tid=1, filename='图片.png', filesize=1, isimage=1, dateline=1704067200),
+        dict(pid=101, aid=127, tid=1, filename='异常.zip', filesize=-1, isimage=0, dateline=1704067200),
+        dict(pid=101, aid=128, tid=9, filename='其他帖子.zip', filesize=1, isimage=0, dateline=1704067200),
     ])
     session.commit()
     ModDAO(session).populate_download_counts([mod])
@@ -212,7 +217,7 @@ def test_file_detail_queries_batch_actual_shards(session):
     mod = ModDAO(session).get_all_mods()[0]
     mod.mod_releases = [ModRelease(attachment_id=aid, game_version_id='v', game_version='0.98', mod_version='1')
                         for aid in range(1, 503)]
-    session.add_all([ForumAttachment(aid=aid, tid=1, downloads=0, tableid=3 if aid <= 501 else 9)
+    session.add_all([ForumAttachment(pid=101, aid=aid, tid=1, downloads=0, tableid=3 if aid <= 501 else 9)
                      for aid in range(1, 503)])
     session.commit()
     queries = []
@@ -229,8 +234,8 @@ def test_file_detail_queries_batch_actual_shards(session):
 
 
 def test_file_metadata_survives_response_cache(session, monkeypatch):
-    session.add(ForumAttachment(aid=123, tid=1, downloads=42, tableid=2))
-    session.execute(ATTACHMENT_DETAILS[2].insert(), dict(aid=123, tid=1, filename='缓存.zip', filesize=0, isimage=0, dateline=1704067200))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=42, tableid=2))
+    session.execute(ATTACHMENT_DETAILS[2].insert(), dict(pid=101, aid=123, tid=1, filename='缓存.zip', filesize=0, isimage=0, dateline=1704067200))
     session.commit()
     monkeypatch.setattr(main, 'refresh_cache', lambda: snapshot_cache.refresh(session))
     with TestClient(main.app) as client:
@@ -283,7 +288,7 @@ def test_failed_attachment_refresh_preserves_snapshot(session, monkeypatch):
 
 
 def test_new_statistics_cached_without_request_sql(session, monkeypatch):
-    session.add(ForumAttachment(aid=123, tid=1, downloads=42))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=42))
     session.commit()
     monkeypatch.setattr(main, 'refresh_cache', lambda: snapshot_cache.refresh(session))
     with TestClient(main.app) as client:
@@ -312,8 +317,8 @@ def test_new_statistics_cached_without_request_sql(session, monkeypatch):
 def test_unknown_upload_date_preserves_download(session, timestamp):
     mod = ModDAO(session).get_all_mods()[0]
     mod.mod_releases = [ModRelease(attachment_id=123, game_version_id='v', game_version='0.98', mod_version='1')]
-    session.add(ForumAttachment(aid=123, tid=1, downloads=0, tableid=2))
-    session.execute(ATTACHMENT_DETAILS[2].insert(), dict(aid=123, tid=1, filename='测试.zip', filesize=1, isimage=0, dateline=timestamp))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=0, tableid=2))
+    session.execute(ATTACHMENT_DETAILS[2].insert(), dict(pid=101, aid=123, tid=1, filename='测试.zip', filesize=1, isimage=0, dateline=timestamp))
     session.commit()
     ModDAO(session).populate_download_counts([mod])
     assert mod.mod_releases[0].uploaded_at is None
@@ -325,7 +330,7 @@ def test_recommendation_preserves_payload_order_and_query_count(session, monkeyp
     import math
     now = 1_789_142_400
     monkeypatch.setattr(cache.time, 'time', lambda: now)
-    session.add(ForumAttachment(aid=123, tid=1, downloads=99))
+    session.add(ForumAttachment(pid=101, aid=123, tid=1, downloads=99))
     session.commit()
     calls = []
     def record(*args):

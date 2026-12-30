@@ -95,12 +95,15 @@ class ForumThread(SQLModel, table=True):
     recommends: int # 推荐数
     heats: int
     views: int
+    posttableid: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
+    dateline: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
     displayorder: int # 置顶帖 0 否 1-3 置顶1-3 删除 -1 审核 -2
 
 class ForumAttachment(SQLModel, table=True):
     __tablename__ = 'pre_forum_attachment'  # type: ignore
     aid: int = Field(primary_key=True)
     tid: int
+    pid: int
     downloads: int
     tableid: int = 0
 
@@ -109,10 +112,27 @@ class ForumAttachment(SQLModel, table=True):
 ATTACHMENT_DETAILS = {
     shard: Table(f'pre_forum_attachment_{shard}', SQLModel.metadata,
                  Column('aid', Integer, primary_key=True), Column('tid', Integer),
-                 Column('filename', String), Column('filesize', Integer), Column('isimage', Integer),
+                 Column('pid', Integer), Column('filename', String), Column('filesize', Integer), Column('isimage', Integer),
                  Column('dateline', Integer))
     for shard in range(10)
 }
+
+
+def post_table(shard: int):
+    # Post shards are independent of the ten attachment shards.
+    if type(shard) is not int or shard < 0:
+        raise ValueError('Invalid post shard')
+    name = f'pre_forum_post_{shard}' if shard else 'pre_forum_post'
+    if name not in SQLModel.metadata.tables:
+        Table(name, SQLModel.metadata, Column('pid', Integer, primary_key=True),
+              Column('tid', Integer), Column('fid', Integer), Column('first', Integer),
+              Column('invisible', Integer))
+    return SQLModel.metadata.tables[name]
+
+
+FORUM_POST = post_table(0)
+MEMBER = Table('pre_common_member', SQLModel.metadata, Column('uid', Integer, primary_key=True),
+               Column('username', String), Column('status', Integer))
 
 
 if __name__ == "__main__":
