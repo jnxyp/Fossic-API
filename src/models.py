@@ -37,7 +37,7 @@ class ThreadFeaturedLevel(Enum):
 
 class ThreadMeta(SQLModel):
     title: str
-    tid: int
+    tid: int = Field(gt=0, le=4294967295, strict=True)
     uid: int
     fid: int # 版块ID
     featured_level: ThreadFeaturedLevel
@@ -49,7 +49,7 @@ class AdminNotes(SQLModel):
     thread_comment: str | None = None  # db field name: adminThreadComment
 
 class ModRelease(SQLModel):
-    attachment_id: int
+    attachment_id: int = Field(gt=0, le=4294967295, strict=True)
     game_version_id: str
     game_version: str
     mod_version: str
@@ -110,7 +110,7 @@ class ModRating(BaseModel):
 class ModInfo(SQLModel):
     mod_info_type: ModInfoType
     mod_rating: ModRating | None = Field(default=None,
-        description='随Mod快照刷新的匿名评分摘要；访客不可公开读取时整体为null。'
+        description='随Mod快照刷新的匿名评分摘要；不公开的帖子不进入列表。'
                     '未评分且可公开读取时为{score:null,count:0}；不含评分身份或权重')
     mod_id: str
     mod_name_cn: str
@@ -150,7 +150,7 @@ class ModInfo(SQLModel):
 
 class ModInfoOriginal(ModInfo):
     mod_info_type: Literal[ModInfoType.ORIGINAL] = ModInfoType.ORIGINAL
-    mod_name_en: str | None = None
+    mod_name_en: str = ''
 
 
 class ModInfoTranslated(ModInfo):
@@ -193,3 +193,143 @@ class GameInfo(SQLModel):
     game_publish_urls: list[str]
     game_releases: list[GameRelease] | None = None
     thread_meta: ThreadMeta
+
+
+class PublicDTO(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+
+
+class TextCredit(PublicDTO):
+    text: str = Field(min_length=1)
+    note: str | None = None
+
+
+class MemberCredit(PublicDTO):
+    uid: int = Field(gt=0, le=4294967295)
+    username: str
+    available: bool
+    note: str | None = None
+
+
+class WorkReference(PublicDTO):
+    refId: str = Field(min_length=1)
+    note: str | None = None
+
+
+class Compatibility(PublicDTO):
+    gameVersion: str
+    build: str
+    platform: Literal['windows', 'linux', 'macos', 'android', 'other', 'unknown']
+    platformNote: str | None = None
+    arch: str
+    jdk: str
+    bundledRuntime: Literal['yes', 'no', 'unknown']
+    translationLimit: str
+
+
+class Installation(PublicDTO):
+    method: Literal['standalone', 'directory', 'overwrite', 'installer']
+    launch: str
+    scope: str
+    restore: str
+    network: str
+    outsideWrites: str
+
+
+class LocalPackage(PublicDTO):
+    aid: int = Field(gt=0)
+
+
+class ExternalPackage(PublicDTO):
+    name: str
+    version: str
+
+
+class PublicFile(PublicDTO):
+    aid: int = Field(gt=0, le=4294967295)
+    hidden: bool = Field(description='仅默认折叠，仍参与统计和授权')
+    fileVersion: str
+    displayName: str | None
+    notes: str | None
+    gameVersions: list[str] = Field(min_length=1)
+    fileName: str
+    fileSize: int = Field(ge=0)
+    uploadedAt: int | None
+    downloadCount: int | None = Field(ge=0, description='未知为 null；0 是有效计数')
+    downloadUrl: str | None = Field(description='仅本作品授权时提供稳定论坛入口，否则为 null')
+
+
+class GameFile(PublicFile):
+    language: str
+    format: str
+    purpose: Literal['full', 'tool', 'patch', 'addon']
+    requiresPackage: LocalPackage | ExternalPackage | None
+    compatibilities: list[Compatibility] = Field(min_length=1)
+
+
+class VersionPartition(PublicDTO):
+    gameVersion: str
+    label: str
+    aids: list[int] = Field(min_length=1)
+    fileVersion: str = Field(description='同区文件自身版本不一致时为「多版本」')
+
+
+class WorkIdentity(PublicDTO):
+    tid: int = Field(gt=0, le=4294967295)
+    entryKey: str = Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
+    name: str = Field(min_length=1)
+    nameEn: str | None
+    source: Literal['original', 'repost', 'translation']
+    language: str
+    gameVersions: list[str] = Field(min_length=1, description='声明与有效文件交集，使用规范版本键')
+
+
+class ReferenceCandidate(WorkIdentity):
+    kind: Literal['mod', 'game']
+    id: str = Field(description='区分大小写，跨帖可重复')
+
+
+class PublicWork(WorkIdentity):
+    isPrimary: bool
+    fid: int
+    title: str
+    threadUrl: str
+    entryUrl: str
+    description: str | None
+    notes: str | None
+    sourceUrl: str | None
+    authorization: str | None
+    authors: list[MemberCredit | TextCredit]
+    translators: list[MemberCredit | TextCredit]
+    dependencies: list[WorkReference | TextCredit] | None = Field(description='null 为历史待补，[] 为确认无依赖')
+    conflicts: list[WorkReference | TextCredit] | None
+    aiDeclaration: ModAiDeclaration
+    allowDirectDownload: bool
+    updateDate: int | None = Field(description='作品更新时间，Unix 秒')
+    indexedAt: int | None = Field(description='正式收录 Unix 秒；历史基线、未收录或不适用为 null')
+    partitions: list[VersionPartition] = Field(min_length=1)
+    current_count: int = Field(ge=0, description='本作品当前有效 aid 去重计数，含折叠项')
+    excluded_count: int = Field(ge=0, description='本作品未被当前文件覆盖的历史贡献')
+    total_count: int = Field(ge=0, description='本作品累计下载，等于 current_count + excluded_count')
+    views: int = Field(ge=0, description='整帖浏览量')
+    replies: int = Field(ge=0, description='整帖回复量')
+    rating: ModRating | None = Field(description='整帖评分，游戏不适用')
+
+
+class ModV2(PublicWork):
+    modId: str = Field(pattern=r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
+    modType: Literal['library', 'content', 'utility', 'feature_overhauls', 'ui', 'campaign',
+                     'megamod', 'faction', 'misc', 'mod_extension']
+    language: Literal['chinese', 'english', 'other', 'no_text']
+    safeRemoval: bool
+    recommendationScore: float = Field(ge=0)
+    mod_rating: ModRating | None = Field(description='与 rating 相同，供 Mod 索引复用')
+    files: list[PublicFile] = Field(min_length=1)
+
+
+class GameV2(PublicWork):
+    resourceId: str = Field(pattern=r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
+    resourceType: Literal['base', 'translation', 'port', 'launcher', 'optimization', 'patch', 'other']
+    stability: Literal['stable', 'testing', 'experimental']
+    installation: Installation
+    files: list[GameFile] = Field(min_length=1)

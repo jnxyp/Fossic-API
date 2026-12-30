@@ -15,14 +15,15 @@ Requires the companion forum migration and PHP rating implementation. This API n
 
 Deploy the forum's guarded implementation, drain legacy Mod recommendation writes, seed, then enable ratings according to its `docs/mod-rating.md`. Do not enable merely because the schema exists. This document authorizes no production deployment.
 
-The existing API DB user needs SELECT on four additional tables:
+The existing API DB user needs SELECT on the following rating and ACL tables:
 
 - `pre_forum_modrating_summary`
 - `pre_forum_forum`
 - `pre_forum_forumfield`
+- `pre_common_usergroup`
 - `pre_common_usergroup_field`
 
-Retain existing `pre_forum_thread` SELECT; **do not grant write, DDL, detail rating table or user/member-table access**. Query failures after missing grants return 503. Rollback API code without dropping forum rating data. Forum/API algorithm version 2 contract must remain aligned; algorithm or threshold changes require a reviewed backend recomputation, not a local Python formula.
+Retain existing `pre_forum_thread` SELECT; **do not grant write, DDL or detail rating table access**. Ratings never read members; list credits separately require [three-column member access](../readme.md#论坛只读权限与切写). Query failures after missing grants return 503. Rollback API code without dropping forum rating data. Forum/API algorithm version 2 contract must remain aligned; algorithm or threshold changes require a reviewed backend recomputation, not a local Python formula.
 
 ## Tests
 
@@ -56,8 +57,9 @@ field on original, translated and reposted Mods. Games do not receive this field
   with no summary is unrated: `{"score":null,"count":0}`, regardless of old
   recommendation counters (including threads later converted into Mods). At or above ten,
   a genuine zero score stays zero, not null.
-- When guest access is denied or the thread is no longer eligible, the entire
-  `mod_rating` is null. This does not change the existing list's item filtering.
+- Guest-ineligible threads are omitted from both list versions. Lists also
+  require a public first post and public release fields. All v2 works of a Mod
+  thread share its `rating` and `mod_rating` summary.
   No user identity, own vote, weights, raw mean or vote distribution is returned.
 - Lists follow the existing `MOD_CACHE_TIME` snapshot interval (default 300s).
   Scores **and guest ACL results can remain stale until a successful refresh**;
@@ -69,8 +71,8 @@ field on original, translated and reposted Mods. Games do not receive this field
 Refresh reuses the live reader's conservative guest/ancestor ACL checks and
 algorithm-version validation. It deduplicates the complete list, queries joined
 thread/summary rows in bound batches of at most 100 IDs, and reads forum metadata
-and guest permissions once: `ceil(unique_ids/100) + 2` rating SELECTs for nonempty
-lists, zero for empty lists. No detail-table aggregates or additional DB grants
+and guest permissions once for the whole list. With this ACL loaded, ratings add
+`ceil(unique_ids/100)` SELECTs, zero for empty lists. No detail-table aggregates
 are required. All forum reads finish before the SQLite download-statistics write
 transaction. Missing schema/grants, corrupt existing summaries or unsupported
 algorithms still fail the Mod refresh without publishing partial data; games

@@ -14,12 +14,14 @@ def db():
     engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
     with engine.begin() as connection:
         for ddl in [
+            'CREATE TABLE pre_common_usergroup(groupid INTEGER PRIMARY KEY, allowvisit INTEGER)',
+            'INSERT INTO pre_common_usergroup VALUES(7,1)',
             "CREATE TABLE pre_forum_thread(tid INTEGER PRIMARY KEY, fid INTEGER DEFAULT 46, sortid INTEGER DEFAULT 1, displayorder INTEGER DEFAULT 0, readperm INTEGER DEFAULT 0, price INTEGER DEFAULT 0, special INTEGER DEFAULT 0, recommend_add INTEGER DEFAULT 0, recommend_sub INTEGER DEFAULT 0)",
             "CREATE TABLE pre_forum_modrating_summary(tid INTEGER PRIMARY KEY, rating_count INTEGER, display_score NUMERIC, algorithm_version INTEGER DEFAULT 2)",
             "CREATE TABLE pre_forum_forum(fid INTEGER PRIMARY KEY, fup INTEGER, type TEXT, status INTEGER DEFAULT 1)",
-            "CREATE TABLE pre_forum_forumfield(fid INTEGER PRIMARY KEY, password TEXT DEFAULT '', viewperm TEXT DEFAULT '', formulaperm TEXT DEFAULT '', price INTEGER DEFAULT 0)",
-            "CREATE TABLE pre_common_usergroup_field(groupid INTEGER PRIMARY KEY, readaccess INTEGER)",
-            "INSERT INTO pre_common_usergroup_field VALUES(7,10)",
+            "CREATE TABLE pre_forum_forumfield(fid INTEGER PRIMARY KEY, password TEXT DEFAULT '', viewperm TEXT DEFAULT '', formulaperm TEXT DEFAULT '', price INTEGER DEFAULT 0, redirect TEXT DEFAULT '', getattachperm TEXT DEFAULT '', threadsorts TEXT DEFAULT '')",
+            "CREATE TABLE pre_common_usergroup_field(groupid INTEGER PRIMARY KEY, readaccess INTEGER, allowgetattach INTEGER DEFAULT 1)",
+            "INSERT INTO pre_common_usergroup_field VALUES(7,10,1)",
             "INSERT INTO pre_forum_forum VALUES(1,0,'group',1),(46,1,'forum',1),(71,46,'sub',1)",
             "INSERT INTO pre_forum_forumfield(fid) VALUES(1),(46),(71)",
             "INSERT INTO pre_forum_thread(tid) VALUES(100),(101),(102),(103)",

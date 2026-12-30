@@ -345,7 +345,7 @@ def test_recommendation_preserves_payload_order_and_query_count(session, monkeyp
         baseline_count = len(calls)
         calls.clear()
         snapshot = SnapshotCache()._fetch_mods(session)
-        assert len(calls) == baseline_count + 3
+        assert len(calls) == baseline_count + 1  # Reuse guest ACL for the batch rating query.
     finally:
         event.remove(session.bind, 'before_cursor_execute', record)
     data = json.loads(snapshot.responses['mods_all'])
@@ -378,6 +378,8 @@ def test_mod_release_data_prevents_legacy_downloads(session, value):
     session.add(ForumTypeOption(optionid=50, identifier='releaseData', title='releaseData', type='textarea', rules=''))
     session.add(ForumTypeOptionVar(sortid=1, tid=1, fid=46, optionid=50, expiration=0, value=value))
     session.commit()
-    mod = ModDAO(session).get_all_mods()[0]
-    assert mod.mod_allow_direct_download is (value == '')
-    assert (mod.mod_releases is not None) is (value == '')
+    result = [m for m in ModDAO(session).get_all_mods() if m.thread_meta.tid == 1]
+    if value == '':
+        assert result[0].mod_allow_direct_download and result[0].mod_releases
+    else:
+        assert result == []

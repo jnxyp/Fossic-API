@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError
 import main
 import cache
 from cache import snapshot_cache, SnapshotCache
-from game_releases import GameDAO, parse_game_releases, STARSECTOR_AUTHOR_NAMES
+from game_releases import GameDAO, parse_game_releases
 from tables import FORUM_POST, ForumThread, ForumTypeOption, ForumTypeOptionVar, ForumAttachment, ATTACHMENT_DETAILS
 from test_mods_integration import session, rules
 
@@ -92,7 +92,7 @@ def test_game_dao_contract_and_filters(games):
     game=result[0]
     assert game.thread_meta.tid==20
     assert game.thread_meta.title=='游戏 (中文) "测试"'
-    assert game.game_author_names==[*STARSECTOR_AUTHOR_NAMES, '作者乙','作者甲']
+    assert game.game_author_names==['作者乙','作者甲']
     assert game.game_release_name=='汉化版 (测试)'
     assert game.game_release_version=='v2026.10.15-master'
     assert game.game_publish_urls==['https://www.fossic.org/thread-20-1-1.html']
@@ -118,7 +118,7 @@ def test_missing_author_and_switch(games):
     for oid in [145,146]:games.delete(games.get(ForumTypeOptionVar,(9,20,39,oid)))
     games.commit()
     game=GameDAO(games).get_all_games()[0]
-    assert game.game_author_names==list(STARSECTOR_AUTHOR_NAMES) and not game.game_allow_direct_download
+    assert game.game_author_names==[] and not game.game_allow_direct_download
     assert all(r.download_url is None for r in game.game_releases)
 
 
@@ -200,12 +200,12 @@ def test_game_language_values(language):
     assert len(result)==1 and result[0].language==language
 
 @pytest.mark.parametrize('value', ['', '  ', 'Alex Mosolov, Alex Mosolov, 远星汉化组,远星汉化组, '])
-def test_author_union(games, value):
+def test_author_names_from_thread_only(games, value):
     games.get(ForumTypeOptionVar,(9,20,39,146)).value=value
     games.commit()
-    expected=list(STARSECTOR_AUTHOR_NAMES)
+    expected=[]
     if value.strip():
-        expected.append('远星汉化组')
+        expected=['Alex Mosolov', '远星汉化组']
     assert GameDAO(games).get_all_games()[0].game_author_names==expected
 
 
@@ -230,6 +230,8 @@ def test_game_release_data_prevents_legacy_downloads(games, value):
     games.add(ForumTypeOption(optionid=150, identifier='releaseData', title='releaseData', type='textarea', rules=''))
     games.add(ForumTypeOptionVar(sortid=9, tid=20, fid=39, optionid=150, expiration=0, value=value))
     games.commit()
-    game = GameDAO(games).get_all_games()[0]
-    assert game.game_allow_direct_download is (value == '')
-    assert (game.game_releases is not None) is (value == '')
+    result = GameDAO(games).get_all_games()
+    if value == '':
+        assert result[0].game_allow_direct_download and result[0].game_releases
+    else:
+        assert result == []

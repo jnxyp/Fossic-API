@@ -1,9 +1,7 @@
 """Normalize releaseData once, before projecting any legacy list or filtering files."""
-from dataclasses import dataclass
-from collections import defaultdict
+from dataclasses import dataclass, replace
 from sqlalchemy import select
 
-from attachments import populate_attachment_metadata
 from download_stats import FileObservation, ThreadObservation
 from models import ModRelease, GameRelease
 from release_data import VERSIONS, ReleaseDataError, project_entries
@@ -24,6 +22,17 @@ class ReleaseFile:
     file_size: int | None = None
     uploaded_at: int | None = None
     download_url: str | None = None
+
+    def restrict_versions(self, allowed):
+        versions = [v for v in self.versions if v in allowed]
+        if not versions:
+            return None
+        if versions == self.versions:
+            return self
+        data = self.data
+        if 'compatibilities' in data:
+            data = dict(data, compatibilities=[c for c in data['compatibilities'] if c['gameVersion'] in allowed])
+        return replace(self, versions=versions, data=data)
 
     def observation(self):
         version, *others = self.versions
@@ -48,13 +57,22 @@ class ReleaseThread:
             key: [f.observation() for f in files]
             for key, files in self.files.items()}, self.conflicts, self.complete)
 
+    def valid_files(self, key):
+        # The source retains every declared link; only verified first-post files are public.
+        return [f for f in self.files[key] if f.file_name is not None]
+
+    def supported_files(self, key):
+        # Do not trim ledger observations or the original declaration to the HTTP intersection.
+        declared = set(self.entries[key]['gameVersions'])
+        return [item for f in self.valid_files(key) if (item := f.restrict_versions(declared))]
+
     def mod_main(self):
         return [ModRelease(**f.metadata(), game_version_id=v, game_version=VERSIONS[v],
                            mod_version=f.data['version'])
-                for f in self.files['main'] if not f.data['hidden'] for v in f.versions]
+                for f in self.supported_files('main') if not f.data['hidden'] for v in f.versions]
 
     def game_main(self):
-        for f in self.files['main']:
+        for f in self.supported_files('main'):
             platforms = {env['platform'] for env in f.data['compatibilities']}
             if f.data['hidden'] or len(platforms) != 1 or len(f.versions) != 1:
                 continue
@@ -68,26 +86,19 @@ class ReleaseThread:
                 package_type={'zip': 'zip', 'sfx': 'self_extracting'}.get(f.data['format'], 'other'))
 
 
-def load_releases(session, rows, kind):
-    sources = defaultdict(list)
-    for thread, option, row in rows:
-        if option.identifier == 'releaseData':
-            sources[thread.tid].append((thread, row.value))
+def load_releases(sources, kind):
     result = {}
-    groups = []
-    for tid, values in sources.items():
-        thread, stored = values[0]
-        if len(values) == 1 and stored == '':
-            continue
+    for tid, (thread, stored) in sources.items():
+        issues = []
         try:
-            if len(values) != 1:
-                raise ReleaseDataError('duplicate releaseData')
-            entries, conflicts, complete = project_entries(stored, thread.sortid)
+            entries, conflicts, complete = project_entries(stored, thread.sortid, issues=issues)
         except ReleaseDataError as exc:
             logger.warning('帖子 %s 统计隔离: %s', tid, exc)
-            entries, conflicts, complete = [], set(), False
-        if not complete:
-            logger.warning('帖子 %s 含无效作品，保留未观测归属', tid)
+            entries, conflicts, complete = [], exc.conflicts, False
+        for reason in issues:
+            logger.warning('帖子 %s 作品隔离: %s', tid, reason)
+        if conflicts:
+            logger.warning('帖子 %s 冻结 %s 个跨作品冲突附件', tid, len(conflicts))
         release = ReleaseThread({}, {}, conflicts, complete)
         result[tid] = release
         for entry in entries:
@@ -100,20 +111,18 @@ def load_releases(session, rows, kind):
                 versions = (sorted({c['gameVersion'] for c in file['compatibilities']})
                             if kind == 'game' else file['gameVersions'])
                 files.append(ReleaseFile(file['aid'], versions, file))
-            groups.append((tid, files, entry['allowDirectDownload']))
-    populate_attachment_metadata(session, groups, kind+'download')
     return result
 
 
 def member_names(session, releases):
     ids = sorted({p['uid'] for release in releases.values() for entry in release.entries.values()
-                  for p in entry['authors'] + entry['translators'] if 'uid' in p})
+                  for p in entry['authors'] + entry.get('translators', []) if 'uid' in p})
     names = {}
     for start in range(0, len(ids), 500):
         query = select(MEMBER.c.uid, MEMBER.c.username, MEMBER.c.status).where(
             MEMBER.c.uid.in_(ids[start:start+500]))
         for uid, name, status in session.execute(query):
-            if status == 0 and name:
+            if status == 0 and isinstance(name, str) and name.strip():
                 names[uid] = name
     return names
 

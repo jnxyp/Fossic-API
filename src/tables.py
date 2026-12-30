@@ -1,5 +1,5 @@
 from typing import Dict
-from sqlalchemy import PrimaryKeyConstraint, Table, Column, Integer, String
+from sqlalchemy import PrimaryKeyConstraint, Table, Column, Integer, String, Text
 from sqlmodel import Field, SQLModel, Session, col, select
 from phpserialize import loads
 import log
@@ -67,6 +67,13 @@ class ForumTypeOption(SQLModel, table=True):
     def get_mod_safe_rm(cls, session:Session) -> Dict[str, str]:
         return cls.get_options(session, 13)
 
+class ForumTypeVar(SQLModel, table=True):
+    __tablename__ = 'pre_forum_typevar'  # type: ignore
+    sortid: int = Field(primary_key=True)
+    optionid: int = Field(primary_key=True)
+    available: int
+
+
 class ForumTypeOptionVar(SQLModel, table=True):
     __tablename__ = 'pre_forum_typeoptionvar' # type: ignore
     __table_args__ = (
@@ -95,6 +102,10 @@ class ForumThread(SQLModel, table=True):
     recommends: int # 推荐数
     heats: int
     views: int
+    readperm: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
+    price: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
+    special: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
+    replies: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
     posttableid: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
     dateline: int = Field(default=0, sa_column=Column(Integer, server_default='0'))
     displayorder: int # 置顶帖 0 否 1-3 置顶1-3 删除 -1 审核 -2
@@ -104,7 +115,7 @@ class ForumAttachment(SQLModel, table=True):
     aid: int = Field(primary_key=True)
     tid: int
     pid: int
-    downloads: int
+    downloads: int | None
     tableid: int = 0
 
 
@@ -113,24 +124,31 @@ ATTACHMENT_DETAILS = {
     shard: Table(f'pre_forum_attachment_{shard}', SQLModel.metadata,
                  Column('aid', Integer, primary_key=True), Column('tid', Integer),
                  Column('pid', Integer), Column('filename', String), Column('filesize', Integer), Column('isimage', Integer),
-                 Column('dateline', Integer))
+                 Column('dateline', Integer), Column('readperm', Integer, server_default='0'),
+                 Column('price', Integer, server_default='0'))
     for shard in range(10)
 }
 
 
+# Discuz posttableid is an unsigned tinyint. Resolve only fixed, local table names.
+POST_TABLES = {i: f'pre_forum_post_{i}' if i else 'pre_forum_post' for i in range(256)}
+
+
 def post_table(shard: int):
     # Post shards are independent of the ten attachment shards.
-    if type(shard) is not int or shard < 0:
+    if type(shard) is not int or shard not in POST_TABLES:
         raise ValueError('Invalid post shard')
-    name = f'pre_forum_post_{shard}' if shard else 'pre_forum_post'
+    name = POST_TABLES[shard]
     if name not in SQLModel.metadata.tables:
         Table(name, SQLModel.metadata, Column('pid', Integer, primary_key=True),
               Column('tid', Integer), Column('fid', Integer), Column('first', Integer),
-              Column('invisible', Integer))
+              Column('invisible', Integer), Column('status', Integer, server_default='0'),
+              Column('anonymous', Integer, server_default='0'), Column('message', Text, server_default=''))
     return SQLModel.metadata.tables[name]
 
 
 FORUM_POST = post_table(0)
+# Read only these three columns, including when the account has column-level grants.
 MEMBER = Table('pre_common_member', SQLModel.metadata, Column('uid', Integer, primary_key=True),
                Column('username', String), Column('status', Integer))
 

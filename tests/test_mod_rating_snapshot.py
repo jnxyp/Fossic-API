@@ -94,14 +94,14 @@ def test_score_and_count_are_snapshot_values_until_successful_refresh(session):
     'UPDATE pre_forum_forum SET fup=46 WHERE fid=42',
     'DELETE FROM pre_forum_forumfield WHERE fid=42',
 ])
-def test_private_summary_is_null_not_zero_or_leaked(session, sql):
+def test_private_thread_is_omitted_from_lists_and_ratings(session, sql):
     seed(session)
     session.execute(text(sql))
     session.commit()
     manager = SnapshotCache()
     assert manager.refresh(session)['mods']
-    assert rows(manager)[1]['mod_rating'] is None
-    assert rows(manager, True)[1]['mod_rating'] is None
+    assert 1 not in rows(manager)
+    assert 1 not in rows(manager, True)
     assert read_ratings(session, [1]) == {}
 
 

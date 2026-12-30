@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import bindparam, text
 from sqlmodel import Session
 from config import CONFIG
+from guest_acl import guest_acl
 
 
 class RatingSummary(BaseModel):
@@ -13,22 +14,6 @@ class RatingSummary(BaseModel):
 
 class RatingUnavailable(RuntimeError):
     pass
-
-
-# Exact native empty form only: no PHP deserialization/evaluation, and no attempt
-# to interpret arbitrary permission formulas. Any other nonempty value is denied.
-_EMPTY_NATIVE_FORMULA = 'a:5:{i:0;s:0:"";i:1;s:0:"";s:7:"message";s:0:"";s:5:"medal";N;s:5:"users";s:0:"";}'
-
-
-def public_forum(row, guest_access: int) -> bool:
-    # Conservative guest ACL: never expose paid/password/formula/group-only content.
-    # Parent categories and sub-forum ancestors must pass the same rules.
-    if row is None or row['status'] != 1 or row['field_fid'] is None:
-        return False
-    has_formula = bool(row['formulaperm']) and row['formulaperm'] != _EMPTY_NATIVE_FORMULA
-    if row['password'] or has_formula or row['price']:
-        return False
-    return ('7' in row['viewperm'].split('\t')) if row['viewperm'] else guest_access > 0
 
 
 def _validate_tids(tids: list[int], maximum: int | None = None) -> None:
@@ -43,13 +28,13 @@ def read_ratings(session: Session, tids: list[int]) -> dict[int, dict]:
     return _read_ratings(session, tids)
 
 
-def read_rating_snapshot(session: Session, tids: list[int]) -> dict[int, dict]:
+def read_rating_snapshot(session: Session, tids: list[int], acl=None) -> dict[int, dict]:
     """Internal full-list refresh: bounded ID chunks, shared ACL metadata, no N+1."""
     _validate_tids(tids)
-    return _read_ratings(session, tids)
+    return _read_ratings(session, tids, acl)
 
 
-def _read_ratings(session: Session, tids: list[int]) -> dict[int, dict]:
+def _read_ratings(session: Session, tids: list[int], acl=None) -> dict[int, dict]:
     unique_tids = list(dict.fromkeys(tids))
     if not unique_tids:
         return {}
@@ -66,31 +51,10 @@ def _read_ratings(session: Session, tids: list[int]) -> dict[int, dict]:
     for offset in range(0, len(unique_tids), 100):
         threads.extend(session.execute(statement,
             {'tids': unique_tids[offset:offset + 100], 'fids': fids}).mappings().all())
-    # One small forum metadata query, not one query per Mod/ancestor.
-    forums = session.execute(text("""
-        SELECT f.fid,f.fup,f.type,f.status,ff.fid AS field_fid,
-               ff.password,ff.viewperm,ff.formulaperm,ff.price
-        FROM pre_forum_forum f LEFT JOIN pre_forum_forumfield ff ON ff.fid=f.fid
-    """)).mappings().all()
-    by_fid = {row['fid']: row for row in forums}
-    guest_access = session.execute(text('SELECT readaccess FROM pre_common_usergroup_field WHERE groupid=7')).scalar_one()
+    acl = acl or guest_acl(session)
     result = {}
     for thread in threads:
-        if thread['readperm'] > guest_access or (thread['price'] > 0 and thread['special'] == 0):
-            continue
-        current, seen = thread['fid'], set()
-        visible = True
-        while current:
-            if current in seen or len(seen) >= 3:
-                visible = False
-                break
-            seen.add(current)
-            forum = by_fid.get(current)
-            if not public_forum(forum, guest_access) or (len(seen) == 1 and forum['type'] not in ('forum', 'sub')):
-                visible = False
-                break
-            current = forum['fup']
-        if not visible:
+        if not acl.allows(thread['fid'], thread['readperm'], thread['price'], thread['special']):
             continue
         if thread['summary_tid'] is None:
             # Later-converted Mods may have legacy recommendations but no summary.

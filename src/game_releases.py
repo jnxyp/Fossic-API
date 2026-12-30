@@ -1,23 +1,13 @@
 """Read game release metadata using the forum's saved schema."""
 import re
-from sqlmodel import select, col
-from dao import BaseDAO
-from models import GameRelease, GameInfo, ThreadMeta, ThreadFeaturedLevel
-from release_observations import load_releases, member_names, display_names
+from dao import BaseDAO, names
+from models import GameRelease, GameInfo
+from release_projection import game_v1
 from mod_releases import decode_discuz_json
-from tables import ForumThread, ForumTypeOption, ForumTypeOptionVar
-from attachments import populate_attachment_metadata
-from config import CONFIG
 from utils import get_thread_url
 import log
 
 logger = log.get_logger(__name__)
-
-# Starsector 0.98a-RC8 in-game credits (title/A/oOOO.class).
-# Main creators only; special thanks and localization credits are separate.
-STARSECTOR_AUTHOR_NAMES = (
-    'Alex Mosolov', 'David Baumgart', 'Ivaylo Kovatchev', 'Stian Stark',
-)
 
 
 def parse_game_releases(value: str | None, tid: int) -> list[GameRelease] | None:
@@ -68,61 +58,26 @@ def parse_game_releases(value: str | None, tid: int) -> list[GameRelease] | None
 
 class GameDAO(BaseDAO):
     def get_all_games(self) -> list[GameInfo]:
-        statement = (select(ForumThread, ForumTypeOption, ForumTypeOptionVar)
-            .join(ForumTypeOptionVar, col(ForumTypeOptionVar.tid) == col(ForumThread.tid))
-            .join(ForumTypeOption, col(ForumTypeOption.optionid) == col(ForumTypeOptionVar.optionid))
-            .where(col(ForumThread.sortid) == 9)
-            .where(col(ForumTypeOptionVar.sortid) == col(ForumThread.sortid))
-            .where(col(ForumTypeOptionVar.fid) == col(ForumThread.fid))
-            .where(col(ForumThread.displayorder) >= 0)
-            .where(col(ForumThread.fid).in_(CONFIG['fossic']['game_fids']))
-            .where(col(ForumTypeOption.identifier).in_([
-                'releaseData', 'gameReleaseInfoMapping', 'gameAllowDirectDownload', 'gameReleaseAuthor',
-                'gameReleaseName', 'gameReleaseVersion']))
-            .order_by(col(ForumThread.tid).desc()))
-        if CONFIG['fossic']['release_data_only']:
-            statement = statement.where(col(ForumTypeOption.identifier).notin_(
-                ['gameReleaseInfoMapping', 'gameAllowDirectDownload']))
-        results = self.session.exec(statement).all()
-        self.releases = load_releases(self.session, results, 'game')
-        names = member_names(self.session, self.releases)
+        self._load('game')
         games = {}
-        for thread, option, value in results:
-            if thread.tid not in games:
-                games[thread.tid] = GameInfo(game_author_names=list(STARSECTOR_AUTHOR_NAMES),
-                    game_publish_urls=[get_thread_url(thread.tid)],
-                    thread_meta=ThreadMeta(title=thread.subject, tid=thread.tid, uid=thread.authorid, fid=thread.fid,
-                        featured_level=ThreadFeaturedLevel.from_digest(thread.digest),
-                        views=thread.views))
-            game = games[thread.tid]
-            if thread.tid in self.releases and option.identifier in ('gameReleaseInfoMapping', 'gameAllowDirectDownload'):
-                continue
-            if option.identifier == 'gameReleaseInfoMapping':
-                game.game_releases = parse_game_releases(value.value, thread.tid)
-            elif option.identifier == 'gameReleaseAuthor':
-                game.game_author_names = sorted(set(STARSECTOR_AUTHOR_NAMES) |
-                    {name.strip() for name in value.value.split(',') if name.strip()})
-            elif option.identifier == 'gameReleaseName':
-                game.game_release_name = value.value.strip() or None
-            elif option.identifier == 'gameReleaseVersion':
-                game.game_release_version = value.value.strip() or None
-            elif option.identifier == 'gameAllowDirectDownload':
-                try:
-                    choices = ForumTypeOption.extract_choices_from_rules(option.rules)
-                    game.game_allow_direct_download = choices.get(value.value) == '是'
-                except (ValueError, TypeError, KeyError, AttributeError):
-                    logger.warning('帖子 %s gameAllowDirectDownload 选项无效，默认关闭', thread.tid)
+        for tid, fields in self.legacy.items():
+            v = {key: value for key, (_, value) in fields.items()}
+            try:
+                games[tid] = GameInfo(thread_meta=self.meta[tid], game_publish_urls=[get_thread_url(tid)],
+                    game_author_names=names(v.get('gameReleaseAuthor', '')),
+                    game_release_name=v.get('gameReleaseName', '').strip() or None,
+                    game_release_version=v.get('gameReleaseVersion', '').strip() or None,
+                    game_allow_direct_download=self._grant(fields, 'gameAllowDirectDownload'),
+                    game_releases=parse_game_releases(v.get('gameReleaseInfoMapping'), tid))
+            except ValueError:
+                self._isolate(tid, 'legacy game fields')
+        self._populate(((tid, g.game_releases or [], g.game_allow_direct_download)
+                        for tid, g in games.items()), 'game')
         for tid, release in self.releases.items():
-            if 'main' in release.entries:
-                main = release.entries['main']
-                game = games[tid]
-                game.game_release_name = main['name']
-                game.game_author_names = display_names(main['authors'], names)
-                game.game_allow_direct_download = main['allowDirectDownload']
-                game.game_releases = list(release.game_main())
-        result = list(games.values())
-        populate_attachment_metadata(self.session,
-            ((game.thread_meta.tid, game.game_releases or [], game.game_allow_direct_download)
-             for game in result if game.thread_meta.tid not in self.releases),
-            'gamedownload')
-        return result
+            if 'main' not in release.entries:
+                continue
+            try:
+                games[tid] = game_v1(self.meta[tid], release, self.members)
+            except ValueError:
+                self._isolate(tid, 'v1 game fields')
+        return [games[tid] for tid in sorted(games, reverse=True)]
