@@ -218,31 +218,7 @@ class WorkReference(PublicDTO):
 
 class Compatibility(PublicDTO):
     gameVersion: str
-    build: str
-    platform: Literal['windows', 'linux', 'macos', 'android', 'other', 'unknown']
-    platformNote: str | None = None
-    arch: str
-    jdk: str
-    bundledRuntime: Literal['yes', 'no', 'unknown']
-    translationLimit: str
-
-
-class Installation(PublicDTO):
-    method: Literal['standalone', 'directory', 'overwrite', 'installer']
-    launch: str
-    scope: str
-    restore: str
-    network: str
-    outsideWrites: str
-
-
-class LocalPackage(PublicDTO):
-    aid: int = Field(gt=0)
-
-
-class ExternalPackage(PublicDTO):
-    name: str
-    version: str
+    platform: Literal['windows', 'macos', 'linux', 'universal']
 
 
 class PublicFile(PublicDTO):
@@ -250,7 +226,6 @@ class PublicFile(PublicDTO):
     hidden: bool = Field(description='仅默认折叠，仍参与统计和授权')
     fileVersion: str
     displayName: str | None
-    notes: str | None
     gameVersions: list[str] = Field(min_length=1)
     fileName: str
     fileSize: int = Field(ge=0)
@@ -260,11 +235,10 @@ class PublicFile(PublicDTO):
 
 
 class GameFile(PublicFile):
-    language: str
-    format: str
-    purpose: Literal['full', 'tool', 'patch', 'addon']
-    requiresPackage: LocalPackage | ExternalPackage | None
-    compatibilities: list[Compatibility] = Field(min_length=1)
+    language: Literal['zh-Hans', 'zh-Hant', 'en', 'other']
+    format: Literal['zip', 'self_extracting', 'other']
+    purpose: Literal['full', 'patch']
+    compatibilities: list[Compatibility] = Field(min_length=1, max_length=64, json_schema_extra={'uniqueItems': True})
 
 
 class VersionPartition(PublicDTO):
@@ -278,14 +252,17 @@ class WorkIdentity(PublicDTO):
     tid: int = Field(gt=0, le=4294967295)
     entryKey: str = Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
     name: str = Field(min_length=1)
-    nameEn: str | None
-    source: Literal['original', 'repost', 'translation']
-    language: str
     gameVersions: list[str] = Field(min_length=1, description='声明与有效文件交集，使用规范版本键')
 
 
-class ReferenceCandidate(WorkIdentity):
-    kind: Literal['mod', 'game']
+class ModIdentity(WorkIdentity):
+    nameEn: str | None
+    source: Literal['original', 'repost', 'translation']
+    language: str
+
+
+class ReferenceCandidate(ModIdentity):
+    kind: Literal['mod']
     id: str = Field(description='区分大小写，跨帖可重复')
 
 
@@ -295,17 +272,9 @@ class PublicWork(WorkIdentity):
     title: str
     threadUrl: str
     entryUrl: str
-    description: str | None
-    notes: str | None
-    sourceUrl: str | None
-    authorization: str | None
     authors: list[MemberCredit | TextCredit]
-    translators: list[MemberCredit | TextCredit]
-    dependencies: list[WorkReference | TextCredit] | None = Field(description='null 为历史待补，[] 为确认无依赖')
-    conflicts: list[WorkReference | TextCredit] | None
-    aiDeclaration: ModAiDeclaration
     allowDirectDownload: bool
-    updateDate: int | None = Field(description='作品更新时间，Unix 秒')
+    updateDate: int | None = Field(description='作品更新时间（Unix 秒）：手动日期按 UTC+8 零点，否则取本项最新有效附件时间，缺失回退发帖时间')
     indexedAt: int | None = Field(description='正式收录 Unix 秒；历史基线、未收录或不适用为 null')
     partitions: list[VersionPartition] = Field(min_length=1)
     current_count: int = Field(ge=0, description='本作品当前有效 aid 去重计数，含折叠项')
@@ -316,7 +285,13 @@ class PublicWork(WorkIdentity):
     rating: ModRating | None = Field(description='整帖评分，游戏不适用')
 
 
-class ModV2(PublicWork):
+class ModV2(PublicWork, ModIdentity):
+    description: str | None
+    sourceUrl: str | None
+    translators: list[MemberCredit | TextCredit]
+    dependencies: list[WorkReference | TextCredit] | None = Field(description='null 为历史待补，[] 为确认无依赖')
+    conflicts: list[WorkReference | TextCredit] | None
+    aiDeclaration: ModAiDeclaration
     modId: str = Field(pattern=r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
     modType: Literal['library', 'content', 'utility', 'feature_overhauls', 'ui', 'campaign',
                      'megamod', 'faction', 'misc', 'mod_extension']
@@ -328,8 +303,4 @@ class ModV2(PublicWork):
 
 
 class GameV2(PublicWork):
-    resourceId: str = Field(pattern=r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
-    resourceType: Literal['base', 'translation', 'port', 'launcher', 'optimization', 'patch', 'other']
-    stability: Literal['stable', 'testing', 'experimental']
-    installation: Installation
     files: list[GameFile] = Field(min_length=1)

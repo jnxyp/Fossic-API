@@ -72,6 +72,7 @@ def test_hidden_grants_metadata_and_update_clock(session, monkeypatch):
     dao = ModDAO(session)
     main = next(m for m in dao.get_all_mods() if m.thread_meta.tid == 1)
     assert main.mod_author_names[0] == '作者'
+    assert main.mod_update_date == date_string_to_timestamp('2020-02-29')
     assert main.mod_releases[0].download_url is None
     assert len(dao.releases[1].observation(1).entries['main']) == 1
     assert dao.releases[1].files['addon'][0].download_url.endswith('aid=102')
@@ -98,7 +99,7 @@ def test_hidden_grants_metadata_and_update_clock(session, monkeypatch):
         assert report(manager)[1] == rows
         current = next(m for m in ModDAO(session).get_all_mods() if m.thread_meta.tid == 1)
         assert current.mod_author_names[0] == ('新昵称' if not status else '用户已不可用（UID 2）')
-    # Adding a historical file does not grant freshness, a later upload affects only its own entry.
+    # A manual date wins until cleared, then use the latest file currently owned by the work.
     a['files'].append(dict(a['files'][0],aid=103))
     attach(session,103,0,uploaded=NOW-1)
     publish(session,data)
@@ -108,13 +109,18 @@ def test_hidden_grants_metadata_and_update_clock(session, monkeypatch):
     publish(session,data)
     monkeypatch.setattr(cache.time, 'time', lambda: NOW+10)
     assert manager.refresh(session)['mods']
+    assert report(manager)[1]['main'] == rows['main']
+    a['updateDate'] = ''
+    publish(session, data)
+    assert manager.refresh(session)['mods']
     updated = report(manager)[1]
     assert updated['main']['update_at'] == NOW+1 and updated['addon']['update_at'] == NOW-300
     b['files'].append(a['files'].pop())
     publish(session,data)
     assert manager.refresh(session)['mods']
-    assert report(manager)[1]['addon']['update_at'] == NOW-300
-    a.update(updateMode='manual', updateDate='2024-01-01')
+    moved = report(manager)[1]
+    assert moved['main']['update_at'] == NOW-1 and moved['addon']['update_at'] == NOW+1
+    a['updateDate'] = '2024-01-01'
     publish(session,data)
     assert manager.refresh(session)['mods']
     assert report(manager)[1]['main']['update_at'] == date_string_to_timestamp('2024-01-01')

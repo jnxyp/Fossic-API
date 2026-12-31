@@ -32,7 +32,7 @@ def test_snapshot():
         '1-main', '2-hidden', '3-mixed', '9-environments',
     }
     assert {p.stem for p in CASES if p.parent.name == 'migration-or-draft'} == {
-        '1-deleted', '1-empty-section', '1-missing-id', '1-unconfirmed', '9-missing-id', '9-undeclared',
+        '1-deleted', '1-empty-section', '1-missing-id', '1-unconfirmed', '9-deleted',
     }
     schema = Path(release.__file__).with_name('release-data.v1.schema.json')
     snapshot = json.loads(schema.read_bytes())
@@ -57,7 +57,7 @@ def test_shared_vectors(path, mode):
     sortid = int(path.name.split('-')[0])
     accepted = path.parent.name == 'valid' or (
         path.parent.name == 'migration-or-draft' and
-        (mode == 'migration' or mode == 'draft' and not path.stem.endswith(('-undeclared', '-unconfirmed')))
+        (mode == 'migration' or mode == 'draft' and not path.stem.endswith('-unconfirmed'))
     )
     if not accepted:
         for operation in (release.read, release.normalize):
@@ -149,9 +149,15 @@ def maximum(sortid):
     entry = data['entries'][0]
     data['entries'] = [entry]
     entry['files'][0]['hidden'] = True
-    for field, n in [('authors', 64), ('translators', 64), ('dependencies', 128), ('conflicts', 128)]:
-        entry[field] = [{'text': str(i).ljust(128, '&'), 'note': '&' * 512} for i in range(n)]
+    lists = [('authors', 64)]
     if sortid != 9:
+        lists.extend([('translators', 64), ('dependencies', 128), ('conflicts', 128)])
+    for field, n in lists:
+        entry[field] = [{'text': str(i).ljust(128, '&'), 'note': '&' * 512} for i in range(n)]
+    if sortid == 9:
+        for i in range(1, 6):
+            data['entries'].append(dict(entry, entryKey=f'extra{i}', files=[dict(entry['files'][0], aid=300+i)]))
+    else:
         entry['description'] = '&' * 4096
     remaining = 262144 - len(compact(data))
     for i in range(199):
@@ -197,8 +203,8 @@ def test_follow_flags_resolve_only_on_write_and_local_ref_id_is_preserved():
     assert main['authors'][-1]['uid'] == 4000000000
 
 
-@pytest.mark.parametrize('sortid, field', [(3, 'modId'), (9, 'resourceId')])
-def test_business_ids_and_reference_graph(sortid, field):
+def test_mod_ids_and_reference_graph():
+    sortid, field = 3, 'modId'
     data = json.loads(fixture(sortid))
     main, addon = data['entries'][:2]
     main[field], addon[field] = 'FILTER', 'filter'
@@ -213,7 +219,7 @@ def test_business_ids_and_reference_graph(sortid, field):
         release.normalize(compact(data), sortid)
     main['dependencies'] = []
     for name in ('dependencies', 'conflicts'):
-        for refs in ([{'entryKey': 'main'}], [{'modId': 'FILTER'}], [{'resourceId': 'FILTER'}],
+        for refs in ([{'entryKey': 'main'}], [{'modId': 'FILTER'}],
                      [{'refId': 'X', 'text': 'name'}], [{'note': 'alone'}], [{'refId': 'filter'}],
                      [{'refId': 'External'}, {'refId': 'External', 'note': 'again'}]):
             addon[name] = refs
@@ -283,7 +289,7 @@ def test_broken_sibling_cannot_release_an_addon_aid(reverse):
 
 @pytest.mark.parametrize('reverse', [False, True])
 @pytest.mark.parametrize('files', [[[{'aid': 104}]], {'wrapper': [{'aid': '104'}]}])
-def test_nested_file_owner_vetoes_download_but_package_reference_does_not(files, reverse):
+def test_nested_file_owner_vetoes_download(files, reverse):
     data = json.loads(fixture(3))
     main, broken, good = data['entries']
     assert good['allowDirectDownload'] and good['files'][0]['aid'] == 104
@@ -294,10 +300,6 @@ def test_nested_file_owner_vetoes_download_but_package_reference_does_not(files,
     assert release.conflicting_aids(data['entries']) == {104}
     assert release.download_owner(raw, 3, 104) is None
     assert set(release.download_owners(raw, 3)) == {102, 103}
-
-    broken['files'] = [{'requiresPackage': {'aid': 104}}]
-    assert release.conflicting_aids(data['entries']) == set()
-    assert release.download_owner(compact(data), 3, 104)['entryKey'] == good['entryKey']
 
 
 def test_file_scan_budgets_are_shared_across_entries_and_count_scalars():
@@ -316,7 +318,7 @@ def test_file_scan_budgets_are_shared_across_entries_and_count_scalars():
 
 
 def test_download_projection_keeps_global_errors_fatal():
-    for stem in ('3-cycle', '3-duplicate-id', '3-duplicate-key', '9-cycle', '9-duplicate-id'):
+    for stem in ('3-cycle', '3-duplicate-id', '3-duplicate-key'):
         raw = (FIXTURES / 'invalid' / f'{stem}.json').read_bytes()
         with pytest.raises(ReleaseDataError):
             release.download_owners(raw, int(stem[0]))
@@ -328,21 +330,10 @@ def test_download_projection_keeps_global_errors_fatal():
         release.download_owner(compact(data), 1, 999)
 
 
-def test_game_package_isolation_and_conflicting_bases():
+def test_game_conflicts_do_not_hide_independent_patches():
     data = json.loads(fixture(9))
-    main, patch = data['entries']
-    patch['files'][0]['requiresPackage'] = {'aid': 999}
-    assert set(release.download_owners(compact(data), 9)) == {201, 202}
-    patch['files'][0]['requiresPackage'] = {'aid': 201}
-    assert release.conflicting_aids(data['entries']) == set()
-    assert set(release.download_owners(compact(data), 9)) == {201, 202, 203}
     data['entries'].append({'files': [{'aid': 201}]})
-    # The main entry's own addon can use its local base; the other patch cannot.
-    assert set(release.download_owners(compact(data), 9)) == {202}
-    data['entries'].pop()
-    main['files'][1]['requiresPackage'] = {'aid': 203}
-    patch['files'][0]['requiresPackage'] = {'aid': 999}
-    assert release.download_owners(compact(data), 9) == {}  # Revalidate after dropping the patch.
+    assert set(release.download_owners(compact(data), 9)) == {202, 203}
 
 
 def test_only_editable_leaves_are_filtered_and_revalidated():
@@ -377,7 +368,6 @@ def test_array_limits(field, count):
     ({'sourceUrl': 'https://u%xx@example.org'}, 'invalid HTTP URL'),
     ({'sourceUrl': 'https://example.org:000080'}, 'invalid HTTP URL'),
     ({'updateDate': '2026-02-29'}, 'invalid date'),
-    ({'updateMode': 'manual'}, 'manual date missing'),
     ({'name': ' leading'}, 'whitespace'),
     ({'name': 'bad\0text'}, 'invalid text'),
     ({'unknown': 1}, 'unknown property'),
@@ -416,30 +406,60 @@ def test_context_hidden_and_cycle():
         release.read(compact(data), 3)
 
 
-@pytest.mark.parametrize('change, error', [
-    ({'arch': 'different'}, 'base environment mismatch'),
-    ({'build': '0.985-RC10'}, 'build mismatch'),
-    ({'platformNote': 'not other'}, 'invalid platform note'),
-    ({'platform': 'other'}, 'invalid platform note'),
-])
-def test_environment_tuple(change, error):
-    data = json.loads(fixture(9))
-    data['entries'][0]['files'][1]['compatibilities'][0].update(change)
-    with pytest.raises(ReleaseDataError, match=error):
-        release.read(compact(data), 9)
+@pytest.mark.parametrize('sortid', [1, 9])
+def test_optional_update_date(sortid):
+    data = json.loads(fixture(sortid))
+    entry = data['entries'][0]
+    for date in ('', '2024-02-29'):
+        entry['updateDate'] = date
+        assert release.read(release.normalize(compact(data), sortid), sortid)['entries'][0]['updateDate'] == date
+    for date in (None, 0, ' ', '2024-2-29', '20240229', '2025-02-29', '2026-W12-1'):
+        entry['updateDate'] = date
+        with pytest.raises(ReleaseDataError):
+            release.read(compact(data), sortid, 'migration')
 
 
-def test_package_targets():
+@pytest.mark.parametrize('sortid', [1, 2, 3])
+def test_mod_source_requirements(sortid):
+    data = json.loads(fixture(sortid))
+    entry = data['entries'][0]
+    if sortid != 3:
+        del entry['translators']
+    if sortid == 1:
+        entry['sourceUrl'] = 'https://example.org/'
+        assert 'sourceUrl' not in release.read(compact(data), sortid)['entries'][0]
+    assert release.normalize(compact(data), sortid)
+    for field in {1: [], 2: ['nameEn', 'sourceUrl'], 3: ['nameEn', 'sourceUrl', 'translators']}[sortid]:
+        value = entry.pop(field)
+        with pytest.raises(ReleaseDataError):
+            release.normalize(compact(data), sortid)
+        entry[field] = value
+
+
+@pytest.mark.parametrize('platform', ['android', 'other', 'unknown'])
+def test_game_migration_normalizes_legacy_platforms_only(platform):
     data = json.loads(fixture(9))
-    base, addon = data['entries'][0]['files']
-    addon['requiresPackage'] = {'aid': addon['aid']}
-    with pytest.raises(ReleaseDataError, match='invalid base package'):
+    targets = data['entries'][0]['files'][0]['compatibilities']
+    targets[0]['platform'] = platform
+    targets[1]['platform'] = 'universal'
+    with pytest.raises(ReleaseDataError, match='invalid choice'):
         release.read(compact(data), 9)
-    addon['requiresPackage'] = {'aid': base['aid']}
-    base.update(purpose='patch', requiresPackage={'name': 'external', 'version': '1'})
-    addon['purpose'] = 'patch'
-    with pytest.raises(ReleaseDataError, match='patch cycle'):
-        release.read(compact(data), 9)
+    entry = release.read(compact(data), 9, 'migration')['entries'][0]
+    assert entry['files'][0]['compatibilities'] == [targets[1], targets[2]]
+
+
+def test_game_author_and_direct_download_defaults():
+    data = json.loads(fixture(9))
+    main, patch = data['entries']
+    del main['authors']
+    main['allowDirectDownload'] = True
+    patch['followMainDirectDownload'] = True
+    assert not release.read(compact(data), 9)['entries'][1]['allowDirectDownload']
+    saved = release.read(release.for_storage(compact(data), 9), 9)
+    assert saved['entries'][0]['authors'] == [] and saved['entries'][1]['allowDirectDownload']
+    del main['name']
+    with pytest.raises(ReleaseDataError, match='name missing'):
+        release.normalize(compact(data), 9)
 
 
 def test_normalized_byte_limit():
@@ -456,8 +476,8 @@ def test_normalized_byte_limit():
 
 
 def test_normalized_node_limit():
-    # Four root nodes, 34 per entry (including the four lists), two per text
-    # reference: 4 + 13*34 + 2*(12*384 + 169) = 10000 before hidden defaults.
+    # Four root nodes, 33 per entry (including the four lists), two per text
+    # reference: 4 + 13*33 + 2*(12*384 + 175) = 9999 before hidden defaults.
     data = json.loads(fixture(1))
     data['entries'] = []
     for i in range(13):
@@ -465,7 +485,7 @@ def test_normalized_node_limit():
         entry.update(entryKey=f'addon{i}' if i else 'main', modId=f'mod{i}')
         entry['files'][0]['aid'] += i
         entry['authors'] = entry['translators'] = [{'text': 'x'}] * 64
-        entry['dependencies'] = [{'text': 'x'}] * (128 if i < 12 else 41)
+        entry['dependencies'] = [{'text': 'x'}] * (128 if i < 12 else 47)
         entry['conflicts'] = [{'text': 'x'}] * (128 if i < 12 else 0)
         data['entries'].append(entry)
     raw = compact(data)

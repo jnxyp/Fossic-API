@@ -49,11 +49,11 @@ async def get_mods_v2(include_modding: bool = False) -> Response:
 
 @router.get('/v2/games', response_model=list[GameV2], summary='公开游戏资源及补丁')
 async def get_games_v2() -> Response:
-    """每项每个 aid 只出现一次，兼容条件须按同一个 compatibilities 元素匹配。"""
+    """完整包与补丁独立展示。每个 aid 只出现一次，版本与平台须按同一个 compatibilities 元素匹配。"""
     return cached_response('games', 'v2_games')
 
 
-@router.get('/v2/references', response_model=list[ReferenceCandidate], summary='全部公开作品补全候选')
+@router.get('/v2/references', response_model=list[ReferenceCandidate], summary='公开 Mod 的 modId 补全候选')
 async def get_references() -> Response:
     """含公开 Modding。按 id 区分大小写匹配，唯一时定位，多帖时列出候选；不匹配手填名称。"""
     return Response(content=snapshot_cache.get_references(), media_type='application/json')

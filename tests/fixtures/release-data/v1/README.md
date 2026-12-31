@@ -9,7 +9,7 @@
 | `migration-or-draft/*-undeclared.json`、`*-unconfirmed.json` | 拒绝 | 拒绝 | 通过 |
 | `invalid/` | 拒绝 | 拒绝 | 拒绝 |
 
-`1-main` 同时是历史主项规范化目标。UID 2 模拟正常用户，4000000000 模拟已失效用户，不能因失效改写署名。`2-hidden` 验证全隐藏；`3-mixed` 的附属项分别跟随 AI 和直链，覆盖大小写不同的 ID；`9-environments` 含同帖主包和独立分发补丁，逐项提供 `resourceId`。依赖和冲突只用 `refId` 或手填作品名称 `text`；`3-cycle`、`9-cycle` 验证同帖环，`3-duplicate-main` 验证重复引用。`1-legacy-key`、`1-legacy-id` 均应拒绝。校验失败必须保留原文；非空输入均不触发旧授权回退。
+`1-main` 同时是历史主项规范化目标。UID 2 模拟正常用户，4000000000 模拟已失效用户，不能因失效改写署名。`2-hidden` 验证全隐藏；`3-mixed` 的附属项分别跟随 AI 和直链，覆盖大小写不同的 ID；`9-environments` 覆盖跨版本、多平台、通用平台与无作者补丁。依赖和冲突只用 `refId` 或手填作品名称 `text`；`3-cycle` 验证同帖环，`3-duplicate-main` 验证重复引用。`1-legacy-key`、`1-legacy-id` 均应拒绝。校验失败必须保留原文；非空输入均不触发旧授权回退。
 
 ## 确定性边界生成规则
 

@@ -72,11 +72,10 @@ class SnapshotCache:
             CONFIG['download_stats']['db_path'])
         self._lock = threading.Lock()
         self._refresh_lock = threading.Lock()
-        self._references = b'[]'
         self._snapshots = {
             'mods': Snapshot(MappingProxyType({
                 'mods': b'[]', 'mods_all': b'[]', 'v2_mods': b'[]', 'v2_mods_all': b'[]', 'game_versions': b'[]',
-                'mod_languages': b'{}', 'mod_categories': b'{}',
+                'mod_languages': b'{}', 'mod_categories': b'{}', 'references': b'[]',
             })),
             'games': Snapshot(MappingProxyType({'games': b'[]', 'v2_games': b'[]'})),
         }
@@ -87,9 +86,8 @@ class SnapshotCache:
         active = active_tids(connection, kind, batch, writing=True)
         batch = {tid: item for tid, item in batch.items() if tid in active}
         models = [m for m in models if m.thread_meta.tid in active]
-        new_files = set()
         current = self.stats_store.apply_observations(connection, list(batch.values()),
-                                                      kind=kind, now=now, new_files=new_files)
+                                                      kind=kind, now=now)
         # Even a malformed provider cannot publish a count we declined to observe.
         for model in models:
             for file in getattr(model, kind+'_releases') or []:
@@ -119,11 +117,9 @@ class SnapshotCache:
             stats[tid, key] = row
             if tid in releases:
                 release = releases[tid]
-                row['source'] = release.entries[key].get('source')
-                row['update_at'] = update_time(connection, kind, tid, key, release, now, new_files)
-                if (kind == 'mod' and key == 'main' and tid in by_tid and not release.supported_files(key)
-                        and row['update_at'] is None):
-                    row['update_at'] = by_tid[tid].mod_update_date
+                if kind == 'mod':
+                    row['source'] = release.entries[key]['source']
+                row['update_at'] = update_time(release, key, dao.threads[tid].dateline)
             elif kind == 'mod':
                 row['source'] = by_tid[tid].mod_info_type.value
                 row['update_at'] = by_tid[tid].mod_update_date
@@ -150,14 +146,9 @@ class SnapshotCache:
             responses['v2_mods'] = MODS_V2.dump_json(
                 [w for w in works if w.fid not in CONFIG['fossic']['modding_fids']],
                 exclude_unset=True, warnings='error')
+            responses['references'] = REFERENCES.dump_json(references(works), warnings='error')
         else:
             responses['v2_games'] = GAMES_V2.dump_json(works, exclude_unset=True, warnings='error')
-        # Serialized refreshes: the other section cannot change until this one is published.
-        candidates = REFERENCES.dump_json(references(works), warnings='error')
-        responses['candidates'] = candidates
-        other = self.get_snapshot('games' if kind == 'mod' else 'mods').responses.get('candidates', b'[]')
-        parts = (candidates, other) if kind == 'mod' else (other, candidates)
-        responses['references'] = b'[' + b','.join(p[1:-1] for p in parts if p != b'[]') + b']'
         v1 = {m.thread_meta.tid for m in models}
         v2 = {w.tid for w in works}
         return Snapshot(MappingProxyType(responses), len(models), now, len(v1 | v2), len(works),
@@ -244,7 +235,6 @@ class SnapshotCache:
                 if snapshot is not None:
                     with self._lock:
                         self._snapshots[name] = snapshot
-                        self._references = snapshot.responses.get('references', self._references)
                     logger.info('SnapshotCache %s 刷新完成，共 %s 项', name, snapshot.count)
         return result
 
@@ -256,8 +246,7 @@ class SnapshotCache:
         return self.get_snapshot(section).responses[name]
 
     def get_references(self) -> bytes:
-        with self._lock:
-            return self._references
+        return self.get_response('mods', 'references')
 
     def get_status(self) -> dict:
         now = int(time.time())

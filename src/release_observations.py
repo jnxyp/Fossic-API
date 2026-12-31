@@ -76,14 +76,9 @@ class ReleaseThread:
             platforms = {env['platform'] for env in f.data['compatibilities']}
             if f.data['hidden'] or len(platforms) != 1 or len(f.versions) != 1:
                 continue
-            platform = next(iter(platforms))
-            if (platform not in ('windows', 'linux', 'macos', 'universal')
-                    or f.data['language'] not in ('zh-Hans', 'zh-Hant', 'en', 'other')):
-                continue
             yield GameRelease(**f.metadata(), game_version=VERSIONS[f.versions[0]],
                 is_full_game=f.data['purpose'] == 'full', release_version=f.data['version'],
-                language=f.data['language'], platform=platform,
-                package_type={'zip': 'zip', 'sfx': 'self_extracting'}.get(f.data['format'], 'other'))
+                language=f.data['language'], platform=next(iter(platforms)), package_type=f.data['format'])
 
 
 def load_releases(sources, kind):
@@ -145,20 +140,9 @@ def observations(models, releases, kind):
     return batch
 
 
-def update_time(db, kind, tid, key, release, now, new_files):
-    """Keep the migration baseline stable even if files disappear or move between entries."""
-    entry = release.entries[key]
-    declared = date_string_to_timestamp(entry['updateDate']) if 'updateDate' in entry else None
-    newest = max((f.uploaded_at for f in release.files[key] if f.uploaded_at), default=None)
-    uploaded = max((f.uploaded_at for f in release.files[key] if f.uploaded_at and
-                    (tid, f.attachment_id) in new_files), default=None)
-    manual = entry['updateMode'] == 'manual'
-    baseline = newest if manual or declared is None else declared
-    db.execute('''INSERT INTO release_entry_updates VALUES(?,?,?,?,?)
-        ON CONFLICT(kind,tid,entry_key) DO UPDATE SET auto_update_at=?
-        WHERE ? > first_seen_at AND (auto_update_at IS NULL OR ? > auto_update_at)''',
-        (kind, tid, key, now, baseline, uploaded, uploaded, uploaded))
-    if manual:
-        return declared
-    return db.execute('''SELECT auto_update_at FROM release_entry_updates
-        WHERE kind=? AND tid=? AND entry_key=?''', (kind, tid, key)).fetchone()[0]
+def update_time(release, key, thread_dateline):
+    declared = release.entries[key].get('updateDate')
+    if declared:
+        return date_string_to_timestamp(declared)
+    return max((f.uploaded_at for f in release.valid_files(key) if f.uploaded_at),
+               default=thread_dateline or None)

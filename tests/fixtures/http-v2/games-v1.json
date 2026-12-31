@@ -1,7 +1,7 @@
 [
   {
     "game_download_count": 6,
-    "game_excluded_download_count": 6,
+    "game_excluded_download_count": 4,
     "game_release_name": "游戏资源",
     "game_release_version": "多版本",
     "game_author_names": [
@@ -13,7 +13,23 @@
     "game_publish_urls": [
       "https://www.fossic.org/thread-20-1-1.html"
     ],
-    "game_releases": [],
+    "game_releases": [
+      {
+        "attachment_id": 202,
+        "is_full_game": false,
+        "game_version": "0.98",
+        "platform": "linux",
+        "language": "zh-Hans",
+        "package_type": "self_extracting",
+        "release_version": "1.3",
+        "display_name": "补丁",
+        "download_count": 2,
+        "file_name": "new.zip",
+        "file_size": 345,
+        "uploaded_at": 1799999700,
+        "download_url": "https://www.fossic.org/forum.php?mod=misc&action=gamedownload&aid=202"
+      }
+    ],
     "thread_meta": {
       "title": "游戏 (中文) \"测试\"",
       "tid": 20,

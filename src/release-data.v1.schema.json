@@ -242,12 +242,7 @@
             "additionalProperties": false,
             "required": [
                 "gameVersion",
-                "build",
-                "platform",
-                "arch",
-                "jdk",
-                "bundledRuntime",
-                "translationLimit"
+                "platform"
             ],
             "properties": {
                 "gameVersion": {
@@ -276,84 +271,16 @@
                         "modVersion_054x"
                     ]
                 },
-                "build": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
                 "platform": {
                     "type": "string",
                     "enum": [
                         "windows",
-                        "linux",
                         "macos",
-                        "android",
-                        "other",
-                        "unknown"
+                        "linux",
+                        "universal"
                     ]
-                },
-                "platformNote": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "arch": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "jdk": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "bundledRuntime": {
-                    "type": "string",
-                    "enum": [
-                        "yes",
-                        "no",
-                        "unknown"
-                    ]
-                },
-                "translationLimit": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512,
-                    "pattern": "\\S",
-                    "x-editable": true
                 }
-            },
-            "allOf": [
-                {
-                    "if": {
-                        "properties": {
-                            "platform": {
-                                "const": "other"
-                            }
-                        }
-                    },
-                    "then": {
-                        "required": [
-                            "platformNote"
-                        ]
-                    },
-                    "else": {
-                        "not": {
-                            "required": [
-                                "platformNote"
-                            ]
-                        }
-                    }
-                }
-            ]
+            }
         },
         "modFile": {
             "type": "object",
@@ -384,13 +311,6 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "notes": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 1024,
                     "pattern": "\\S",
                     "x-editable": true
                 },
@@ -428,48 +348,6 @@
                 }
             }
         },
-        "package": {
-            "oneOf": [
-                {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                        "aid"
-                    ],
-                    "properties": {
-                        "aid": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 4294967295
-                        }
-                    }
-                },
-                {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                        "name",
-                        "version"
-                    ],
-                    "properties": {
-                        "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 128,
-                            "pattern": "\\S",
-                            "x-editable": true
-                        },
-                        "version": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 128,
-                            "pattern": "\\S",
-                            "x-editable": true
-                        }
-                    }
-                }
-            ]
-        },
         "gameFile": {
             "type": "object",
             "additionalProperties": false,
@@ -505,38 +383,29 @@
                     "pattern": "\\S",
                     "x-editable": true
                 },
-                "notes": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 1024,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
                 "language": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "\\S",
-                    "x-editable": true
+                    "enum": [
+                        "zh-Hans",
+                        "zh-Hant",
+                        "en",
+                        "other"
+                    ]
                 },
                 "format": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "\\S",
-                    "x-editable": true
+                    "enum": [
+                        "zip",
+                        "self_extracting",
+                        "other"
+                    ]
                 },
                 "purpose": {
                     "type": "string",
                     "enum": [
                         "full",
-                        "tool",
-                        "patch",
-                        "addon"
+                        "patch"
                     ]
-                },
-                "requiresPackage": {
-                    "$ref": "#/$defs/package"
                 },
                 "compatibilities": {
                     "type": "array",
@@ -544,92 +413,8 @@
                     "maxItems": 64,
                     "items": {
                         "$ref": "#/$defs/environment"
-                    }
-                }
-            },
-            "allOf": [
-                {
-                    "if": {
-                        "properties": {
-                            "purpose": {
-                                "type": "string",
-                                "enum": [
-                                    "addon",
-                                    "patch"
-                                ]
-                            }
-                        }
                     },
-                    "then": {
-                        "required": [
-                            "requiresPackage"
-                        ]
-                    },
-                    "else": {
-                        "not": {
-                            "required": [
-                                "requiresPackage"
-                            ]
-                        }
-                    }
-                }
-            ]
-        },
-        "installation": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-                "method",
-                "launch",
-                "scope",
-                "restore",
-                "network",
-                "outsideWrites"
-            ],
-            "properties": {
-                "method": {
-                    "type": "string",
-                    "enum": [
-                        "standalone",
-                        "directory",
-                        "overwrite",
-                        "installer"
-                    ]
-                },
-                "launch": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "scope": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "restore": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "network": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "outsideWrites": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512,
-                    "pattern": "\\S",
-                    "x-editable": true
+                    "uniqueItems": true
                 }
             }
         },
@@ -639,17 +424,15 @@
             "required": [
                 "entryKey",
                 "name",
+                "followMainDirectDownload",
+                "allowDirectDownload",
+                "gameVersions",
                 "source",
                 "authors",
-                "translators",
                 "dependencies",
                 "conflicts",
                 "followMainAi",
                 "aiDeclaration",
-                "followMainDirectDownload",
-                "allowDirectDownload",
-                "gameVersions",
-                "updateMode",
                 "modId",
                 "description",
                 "modType",
@@ -669,74 +452,6 @@
                     "maxLength": 256,
                     "pattern": "\\S",
                     "x-editable": true
-                },
-                "notes": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "source": {
-                    "type": "string",
-                    "enum": [
-                        "original",
-                        "repost",
-                        "translation"
-                    ]
-                },
-                "sourceUrl": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true,
-                    "format": "uri"
-                },
-                "authorization": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "authors": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 64,
-                    "items": {
-                        "$ref": "#/$defs/person"
-                    }
-                },
-                "translators": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 64,
-                    "items": {
-                        "$ref": "#/$defs/person"
-                    }
-                },
-                "dependencies": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 128,
-                    "items": {
-                        "$ref": "#/$defs/reference"
-                    }
-                },
-                "conflicts": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 128,
-                    "items": {
-                        "$ref": "#/$defs/reference"
-                    }
-                },
-                "followMainAi": {
-                    "type": "boolean"
-                },
-                "aiDeclaration": {
-                    "$ref": "#/$defs/ai"
                 },
                 "followMainDirectDownload": {
                     "type": "boolean"
@@ -776,20 +491,71 @@
                     },
                     "uniqueItems": true
                 },
-                "updateMode": {
-                    "type": "string",
-                    "enum": [
-                        "auto",
-                        "manual"
-                    ]
-                },
                 "updateDate": {
                     "type": "string",
+                    "anyOf": [
+                        {
+                            "const": ""
+                        },
+                        {
+                            "format": "date",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        }
+                    ]
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "original",
+                        "repost",
+                        "translation"
+                    ]
+                },
+                "sourceUrl": {
+                    "type": "string",
                     "minLength": 1,
-                    "maxLength": 10,
+                    "maxLength": 2048,
                     "pattern": "\\S",
                     "x-editable": true,
-                    "format": "date"
+                    "format": "uri"
+                },
+                "authors": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "translators": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
+                    }
+                },
+                "dependencies": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "conflicts": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 128,
+                    "items": {
+                        "$ref": "#/$defs/reference"
+                    }
+                },
+                "followMainAi": {
+                    "type": "boolean"
+                },
+                "aiDeclaration": {
+                    "$ref": "#/$defs/ai"
                 },
                 "modId": {
                     "type": "string",
@@ -864,8 +630,7 @@
                     "then": {
                         "required": [
                             "nameEn",
-                            "sourceUrl",
-                            "authorization"
+                            "sourceUrl"
                         ]
                     }
                 },
@@ -881,27 +646,13 @@
                         "required": [
                             "nameEn",
                             "sourceUrl",
-                            "authorization"
+                            "translators"
                         ],
                         "properties": {
                             "translators": {
                                 "minItems": 1
                             }
                         }
-                    }
-                },
-                {
-                    "if": {
-                        "properties": {
-                            "updateMode": {
-                                "const": "manual"
-                            }
-                        }
-                    },
-                    "then": {
-                        "required": [
-                            "updateDate"
-                        ]
                     }
                 },
                 {
@@ -914,10 +665,10 @@
                     },
                     "then": {
                         "properties": {
-                            "followMainAi": {
+                            "followMainDirectDownload": {
                                 "const": false
                             },
-                            "followMainDirectDownload": {
+                            "followMainAi": {
                                 "const": false
                             }
                         }
@@ -963,21 +714,9 @@
             "required": [
                 "entryKey",
                 "name",
-                "source",
-                "authors",
-                "translators",
-                "dependencies",
-                "conflicts",
-                "followMainAi",
-                "aiDeclaration",
                 "followMainDirectDownload",
                 "allowDirectDownload",
                 "gameVersions",
-                "updateMode",
-                "resourceId",
-                "resourceType",
-                "stability",
-                "installation",
                 "files"
             ],
             "properties": {
@@ -992,74 +731,6 @@
                     "maxLength": 256,
                     "pattern": "\\S",
                     "x-editable": true
-                },
-                "notes": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "source": {
-                    "type": "string",
-                    "enum": [
-                        "original",
-                        "repost",
-                        "translation"
-                    ]
-                },
-                "sourceUrl": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true,
-                    "format": "uri"
-                },
-                "authorization": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "\\S",
-                    "x-editable": true
-                },
-                "authors": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 64,
-                    "items": {
-                        "$ref": "#/$defs/person"
-                    }
-                },
-                "translators": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 64,
-                    "items": {
-                        "$ref": "#/$defs/person"
-                    }
-                },
-                "dependencies": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 128,
-                    "items": {
-                        "$ref": "#/$defs/reference"
-                    }
-                },
-                "conflicts": {
-                    "type": "array",
-                    "minItems": 0,
-                    "maxItems": 128,
-                    "items": {
-                        "$ref": "#/$defs/reference"
-                    }
-                },
-                "followMainAi": {
-                    "type": "boolean"
-                },
-                "aiDeclaration": {
-                    "$ref": "#/$defs/ai"
                 },
                 "followMainDirectDownload": {
                     "type": "boolean"
@@ -1099,54 +770,25 @@
                     },
                     "uniqueItems": true
                 },
-                "updateMode": {
-                    "type": "string",
-                    "enum": [
-                        "auto",
-                        "manual"
-                    ]
-                },
                 "updateDate": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 10,
-                    "pattern": "\\S",
-                    "x-editable": true,
-                    "format": "date"
+                    "anyOf": [
+                        {
+                            "const": ""
+                        },
+                        {
+                            "format": "date",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        }
+                    ]
                 },
-                "resourceId": {
-                    "type": "string",
-                    "maxLength": 128,
-                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
-                    "not": {
-                        "enum": [
-                            "none",
-                            "others"
-                        ]
+                "authors": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 64,
+                    "items": {
+                        "$ref": "#/$defs/person"
                     }
-                },
-                "resourceType": {
-                    "type": "string",
-                    "enum": [
-                        "base",
-                        "translation",
-                        "port",
-                        "launcher",
-                        "optimization",
-                        "patch",
-                        "other"
-                    ]
-                },
-                "stability": {
-                    "type": "string",
-                    "enum": [
-                        "stable",
-                        "testing",
-                        "experimental"
-                    ]
-                },
-                "installation": {
-                    "$ref": "#/$defs/installation"
                 },
                 "files": {
                     "type": "array",
@@ -1161,55 +803,6 @@
                 {
                     "if": {
                         "properties": {
-                            "source": {
-                                "const": "repost"
-                            }
-                        }
-                    },
-                    "then": {
-                        "required": [
-                            "sourceUrl",
-                            "authorization"
-                        ]
-                    }
-                },
-                {
-                    "if": {
-                        "properties": {
-                            "source": {
-                                "const": "translation"
-                            }
-                        }
-                    },
-                    "then": {
-                        "required": [
-                            "sourceUrl",
-                            "authorization"
-                        ],
-                        "properties": {
-                            "translators": {
-                                "minItems": 1
-                            }
-                        }
-                    }
-                },
-                {
-                    "if": {
-                        "properties": {
-                            "updateMode": {
-                                "const": "manual"
-                            }
-                        }
-                    },
-                    "then": {
-                        "required": [
-                            "updateDate"
-                        ]
-                    }
-                },
-                {
-                    "if": {
-                        "properties": {
                             "entryKey": {
                                 "const": "main"
                             }
@@ -1217,9 +810,6 @@
                     },
                     "then": {
                         "properties": {
-                            "followMainAi": {
-                                "const": false
-                            },
                             "followMainDirectDownload": {
                                 "const": false
                             }

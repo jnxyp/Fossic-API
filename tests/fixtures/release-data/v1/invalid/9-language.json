@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "entries": [
+    {
+      "entryKey": "main",
+      "name": "星图 \"Ω\" \\ &quot; 🌠",
+      "authors": [
+        {
+          "uid": 2,
+          "note": "当前维护者"
+        },
+        {
+          "text": "外部作者",
+          "note": "原作者"
+        },
+        {
+          "uid": 4000000000,
+          "note": "模拟失效账号"
+        }
+      ],
+      "followMainDirectDownload": false,
+      "allowDirectDownload": false,
+      "gameVersions": [
+        "modVersion_098x",
+        "modVersion_0985x"
+      ],
+      "files": [
+        {
+          "aid": 201,
+          "hidden": false,
+          "version": "1.2.5",
+          "displayName": "完整包",
+          "language": "invalid",
+          "format": "zip",
+          "purpose": "full",
+          "compatibilities": [
+            {
+              "gameVersion": "modVersion_098x",
+              "platform": "windows"
+            },
+            {
+              "gameVersion": "modVersion_098x",
+              "platform": "macos"
+            },
+            {
+              "gameVersion": "modVersion_0985x",
+              "platform": "universal"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

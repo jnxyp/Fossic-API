@@ -4,7 +4,7 @@ Mod 和游戏共用 `DownloadStatsStore`，按 `kind` 分表，按 `(tid, entryK
 
 ## 采集与对账
 
-1. 按当前 `sortid`、`fid` 和版块范围读取。先对完整原始 `entries` 扫描 `conflicting_aids`，坏项也能否决共享附件，`requiresPackage` 只引用、不占有。单项损坏不移除其他作品的历史；冲突 aid 禁直链、冻结并告警。直链仅取本项持久化的 `allowDirectDownload`，隐藏、关闭直链和 v1 无法表示都不影响采集。
+1. 按当前 `sortid`、`fid` 和版块范围读取。先对完整原始 `entries` 扫描 `conflicting_aids`，坏项也能否决共享附件。单项损坏不移除其他作品的历史；冲突 aid 禁直链、冻结并告警。直链仅取本项持久化的 `allowDirectDownload`，隐藏、关闭直链和 v1 无法表示都不影响采集。
 2. 批量核验附件主表 `aid/tid/pid/tableid`，按 `posttableid` 到真实首帖表查唯一 `first=1`、同版块可见首帖。附件分表 0 到 9 的 `aid/tid/pid` 必须一致，且为非图片、有非空文件名、非负大小和合法计数。仅合格附件下发 `download_count`；未知为 null，真实零为 0。上传时间未知不伪造日期。
 3. 每类一次全量采集，Mod 包括 Modding。`apply_observations` 输入每帖作品和附件，输出当轮 `(tid, aid) → 源计数`。同包多版本、多环境只入账一次，来源矛盾时不挑一个数入账。`H' = max(H, source_count)`，周期增量为 `H' - H`。同一包转给另一作品时连同历史整体重分类。换包、取消登记或源回退冻结差额，重登只补超过高水位部分。删除作品或归属歧义才移入未分配余额。退出索引不清账。
 4. `get_summaries` 返回 `threads[tid]`、`entries[tid, entry_key]`、`unallocated[tid]`。每层 `current_count` 为 R（当前唯一有效源数之和），`total_count` 为 T（累计），`excluded_count` 为 E（T − R）。逐附件核对 `Σ周期增量 = H`，逐作品和帖子核对 `R + E = T` 且 `E ≥ 0`，另核对 `Σ作品 T + 未分配 T = 帖 T`。没有传入当前观测时只对历史账，R 取 0。`SnapshotCache` 内部 `entry_stats` 保存可供投影的同轮两层对账结果。v1 仅显示可表达的主项，帖级累计不裁剪，v1 的排除量还包括其未展示的文件。
@@ -22,7 +22,6 @@ Mod 和游戏共用 `DownloadStatsStore`，按 `kind` 分表，按 `(tid, entryK
 | `{mod,game}_download_attachment_stats` | 每附件每周期增量，不存作品键 |
 | `{mod,game}_download_owners` | 当前 `assigned / removed / ambiguous` 归属，按 `(tid,entry_key)` 建索引，周期按附件 JOIN 此表 |
 | `mod_index_state`、`mod_index_times`、`mod_entry_index_times` | 首轮基线、帖级与作品级首次收录 |
-| `release_entry_updates` | 每类每项首次观测与自动更新时间，独立于正式收录 |
 | `release_download_transfers`、`release_download_transfer_items` | 转区阶段、两方向冻结清单与历史余额 |
 
 单实例调度。读取论坛后，每类独立执行 `BEGIN IMMEDIATE`、重查转区、采集与对账、评分和响应编码、提交、原子发布。失败回滚并保留该类旧快照。WAL、外键、`synchronous=FULL`、默认锁等待 5 秒；正常刷新不创建缺失的库。计数上限为 2^63−1。

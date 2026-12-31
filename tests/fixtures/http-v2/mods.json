@@ -3,22 +3,18 @@
     "tid": 2,
     "entryKey": "main",
     "name": "星图 \"Ω\" \\ &quot; 🌠",
-    "nameEn": "Atlas",
-    "source": "repost",
-    "language": "chinese",
     "gameVersions": [
       "modVersion_098x",
       "modVersion_0985x"
     ],
+    "nameEn": "Atlas",
+    "source": "repost",
+    "language": "chinese",
     "isPrimary": true,
     "fid": 60,
     "title": "test",
     "threadUrl": "https://www.fossic.org/thread-2-1-1.html",
     "entryUrl": "https://www.fossic.org/thread-2-1-1.html#entry-main",
-    "description": "中文\n\n第二段 <文本> & \\n",
-    "notes": null,
-    "sourceUrl": "https://example.org/atlas",
-    "authorization": "允许转载",
     "authors": [
       {
         "uid": 2,
@@ -37,34 +33,6 @@
         "note": "模拟失效账号"
       }
     ],
-    "translators": [],
-    "dependencies": [
-      {
-        "refId": "MagicLib",
-        "note": ">= 2"
-      },
-      {
-        "text": "前置名称",
-        "note": "站外"
-      }
-    ],
-    "conflicts": [
-      {
-        "refId": "Other",
-        "note": "仅旧版"
-      },
-      {
-        "text": "手填名称",
-        "note": "不推断链接"
-      }
-    ],
-    "aiDeclaration": {
-      "status": "no",
-      "code": "none",
-      "art": "none",
-      "audio": "none",
-      "text": "none"
-    },
     "allowDirectDownload": false,
     "updateDate": 1796054400,
     "indexedAt": null,
@@ -96,6 +64,36 @@
       "score": null,
       "count": 0
     },
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "sourceUrl": "https://example.org/atlas",
+    "translators": [],
+    "dependencies": [
+      {
+        "refId": "MagicLib",
+        "note": ">= 2"
+      },
+      {
+        "text": "前置名称",
+        "note": "站外"
+      }
+    ],
+    "conflicts": [
+      {
+        "refId": "Other",
+        "note": "仅旧版"
+      },
+      {
+        "text": "手填名称",
+        "note": "不推断链接"
+      }
+    ],
+    "aiDeclaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
     "modId": "Atlas",
     "modType": "utility",
     "safeRemoval": true,
@@ -110,7 +108,6 @@
         "hidden": true,
         "fileVersion": "1",
         "displayName": null,
-        "notes": null,
         "gameVersions": [
           "modVersion_098x",
           "modVersion_0985x"
@@ -126,7 +123,6 @@
         "hidden": true,
         "fileVersion": "2",
         "displayName": null,
-        "notes": null,
         "gameVersions": [
           "modVersion_098x"
         ],
@@ -142,22 +138,18 @@
     "tid": 1,
     "entryKey": "main",
     "name": "星图 \"Ω\" \\ &quot; 🌠",
-    "nameEn": null,
-    "source": "original",
-    "language": "chinese",
     "gameVersions": [
       "modVersion_098x",
       "modVersion_0985x"
     ],
+    "nameEn": null,
+    "source": "original",
+    "language": "chinese",
     "isPrimary": true,
     "fid": 46,
     "title": "test",
     "threadUrl": "https://www.fossic.org/thread-1-1-1.html",
     "entryUrl": "https://www.fossic.org/thread-1-1-1.html#entry-main",
-    "description": "中文\n\n第二段 <文本> & \\n",
-    "notes": null,
-    "sourceUrl": null,
-    "authorization": null,
     "authors": [
       {
         "uid": 2,
@@ -176,27 +168,8 @@
         "note": "模拟失效账号"
       }
     ],
-    "translators": [],
-    "dependencies": [],
-    "conflicts": [
-      {
-        "refId": "Other",
-        "note": "仅旧版"
-      },
-      {
-        "text": "手填名称",
-        "note": "不推断链接"
-      }
-    ],
-    "aiDeclaration": {
-      "status": "no",
-      "code": "none",
-      "art": "none",
-      "audio": "none",
-      "text": "none"
-    },
     "allowDirectDownload": false,
-    "updateDate": 1582905600,
+    "updateDate": 1709136000,
     "indexedAt": null,
     "partitions": [
       {
@@ -225,6 +198,27 @@
       "score": 4.5,
       "count": 12
     },
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "sourceUrl": null,
+    "translators": [],
+    "dependencies": [],
+    "conflicts": [
+      {
+        "refId": "Other",
+        "note": "仅旧版"
+      },
+      {
+        "text": "手填名称",
+        "note": "不推断链接"
+      }
+    ],
+    "aiDeclaration": {
+      "status": "no",
+      "code": "none",
+      "art": "none",
+      "audio": "none",
+      "text": "none"
+    },
     "modId": "Atlas",
     "modType": "utility",
     "safeRemoval": true,
@@ -239,7 +233,6 @@
         "hidden": false,
         "fileVersion": "v1",
         "displayName": "主包",
-        "notes": null,
         "gameVersions": [
           "modVersion_098x",
           "modVersion_0985x"
@@ -256,21 +249,17 @@
     "tid": 1,
     "entryKey": "addon",
     "name": "附属补丁",
-    "nameEn": "Addon",
-    "source": "original",
-    "language": "chinese",
     "gameVersions": [
       "modVersion_098x"
     ],
+    "nameEn": "Addon",
+    "source": "original",
+    "language": "chinese",
     "isPrimary": false,
     "fid": 46,
     "title": "test",
     "threadUrl": "https://www.fossic.org/thread-1-1-1.html",
     "entryUrl": "https://www.fossic.org/thread-1-1-1.html#entry-addon",
-    "description": "中文\n\n第二段 <文本> & \\n",
-    "notes": null,
-    "sourceUrl": null,
-    "authorization": null,
     "authors": [
       {
         "uid": 2,
@@ -289,6 +278,30 @@
         "note": "模拟失效账号"
       }
     ],
+    "allowDirectDownload": true,
+    "updateDate": 1799999700,
+    "indexedAt": null,
+    "partitions": [
+      {
+        "gameVersion": "modVersion_098x",
+        "label": "0.98",
+        "aids": [
+          102
+        ],
+        "fileVersion": "v1"
+      }
+    ],
+    "current_count": 15,
+    "excluded_count": 0,
+    "total_count": 15,
+    "views": 1000,
+    "replies": 22,
+    "rating": {
+      "score": 4.5,
+      "count": 12
+    },
+    "description": "中文\n\n第二段 <文本> & \\n",
+    "sourceUrl": null,
     "translators": [],
     "dependencies": [
       {
@@ -313,28 +326,6 @@
       "audio": "none",
       "text": "none"
     },
-    "allowDirectDownload": true,
-    "updateDate": 1799999700,
-    "indexedAt": null,
-    "partitions": [
-      {
-        "gameVersion": "modVersion_098x",
-        "label": "0.98",
-        "aids": [
-          102
-        ],
-        "fileVersion": "v1"
-      }
-    ],
-    "current_count": 15,
-    "excluded_count": 0,
-    "total_count": 15,
-    "views": 1000,
-    "replies": 22,
-    "rating": {
-      "score": 4.5,
-      "count": 12
-    },
     "modId": "Extra",
     "modType": "utility",
     "safeRemoval": true,
@@ -349,7 +340,6 @@
         "hidden": true,
         "fileVersion": "v1",
         "displayName": "主包",
-        "notes": null,
         "gameVersions": [
           "modVersion_098x"
         ],

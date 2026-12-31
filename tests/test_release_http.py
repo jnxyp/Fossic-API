@@ -34,6 +34,8 @@ def seed(db):
     db.get(ForumThread, 1).replies = 22
     data = split()
     a, b = data['entries']
+    a.update(updateDate='2024-02-29')
+    del a['translators']
     b.update(name='附属补丁', nameEn='Addon', dependencies=[{'refId': a['modId'], 'note': '必需'}])
     b['aiDeclaration'].update(status='yes', art='assisted')
     b['files'][0]['gameVersions'] = ['modVersion_098x']
@@ -48,9 +50,12 @@ def seed(db):
     game = fixture('9-environments')
     base, patch = game['entries']
     base.update(name='游戏资源', allowDirectDownload=True)
-    base['aiDeclaration']['status'] = 'undeclared'
-    base['files'][1].update(version='1.3', hidden=True)
-    patch.pop('dependencies')
+    base['updateDate'] = ''
+    base['files'][0]['hidden'] = True
+    base['files'][1].update(version='1.3', format='self_extracting', compatibilities=[
+        {'gameVersion': 'modVersion_098x', 'platform': 'linux'}])
+    patch.pop('authors')
+    patch['updateDate'] = '2024-02-29'
     for aid in (201, 202, 203):
         attach(db, aid, aid - 200, tid=20)
     publish(db, game, tid=20)
@@ -81,7 +86,18 @@ def test_http_vectors_single_read_single_observation(games, monkeypatch):
                    for q in lookups)
         assert sum('JOIN pre_forum_typeoptionvar' in q for q in sql) == 2
         sql.clear()
-        paths = client.get('/openapi.json').json()['paths']
+        spec = client.get('/openapi.json').json()
+        paths = spec['paths']
+        schemas = spec['components']['schemas']
+        assert set(schemas['Compatibility']['properties']) == {'gameVersion', 'platform'}
+        assert schemas['Compatibility']['properties']['platform']['enum'] == ['windows', 'macos', 'linux', 'universal']
+        assert schemas['GameFile']['properties']['purpose']['enum'] == ['full', 'patch']
+        assert schemas['ReferenceCandidate']['properties']['kind']['const'] == 'mod'
+        for dto in ('ModV2', 'GameV2', 'PublicFile', 'GameFile'):
+            assert not {'authorization', 'notes', 'updateMode'} & schemas[dto]['properties'].keys()
+        assert not {'source', 'sourceUrl', 'translators', 'dependencies', 'conflicts', 'aiDeclaration',
+                    'installation', 'resourceType', 'resourceId', 'stability'} & schemas['GameV2']['properties'].keys()
+        assert 'requiresPackage' not in schemas['GameFile']['properties']
         for name in ('mods', 'games', 'references'):
             path = '/v2/' + name
             assert path in paths
@@ -107,16 +123,16 @@ def test_http_vectors_single_read_single_observation(games, monkeypatch):
         assert not a['authors'][2]['available']
         refs = client.get('/v2/references').json()
         assert {r['tid'] for r in refs if r['id'] == 'Atlas'} == {1, 2}
-        assert len(refs) == 5
+        assert len(refs) == 3 and all(r['kind'] == 'mod' for r in refs)
         base, patch = client.get('/v2/games').json()
-        assert base['dependencies'] == [] and patch['dependencies'] is None
-        assert base['aiDeclaration']['status'] == 'undeclared'
+        assert base['authors'][0] == a['authors'][0] and patch['authors'] == []
+        assert base['updateDate'] == NOW - 300 and patch['updateDate'] == a['updateDate']
         assert base['partitions'][0]['fileVersion'] == '多版本'
         assert base['total_count'] == patch['total_count'] == 3
-        assert base['files'][1]['requiresPackage'] == {'aid': 201}
+        assert base['files'][1]['purpose'] == 'patch'
         assert len(base['files'][0]['compatibilities']) == 3
         assert base['files'][0]['downloadUrl'].endswith('action=gamedownload&aid=201')
-        assert client.get('/games').json()[0]['game_releases'] == []
+        assert [f['attachment_id'] for f in client.get('/games').json()[0]['game_releases']] == [202]
         legacy = client.get('/mods').json()
         assert len(legacy) == 3
         assert all(isinstance(m['mod_name_en'], str) for m in legacy)
@@ -300,15 +316,14 @@ def test_handoff_converges_without_recounting_or_reading_stale_eav(games, monkey
         assert projected(manager)[0]['tid'] == projected(manager, 'games')[0]['tid'] == 1
     assert all(manager.refresh(games).values()) and not projected(manager)
     assert projected(manager, 'games')[0]['total_count'] == 19
-    assert [r['kind'] for r in json.loads(manager.get_references())] == ['game']
+    assert manager.get_references() == b'[]'
     with manager.stats_store.write_transaction() as db:
         assert manager.stats_store.get_summaries(db, [1], kind='mod')['threads'] == {}
 
 
 @pytest.mark.parametrize('tid', [14961, 22029, 19430, 22378, 22112, 21060])
 def test_migrated_game_examples(games, tid):
-    # Synthetic #107 cases: official credits supplied by the thread, a multi-font release,
-    # and three moved tools (one still under moderation). Never import real users or files.
+    # Synthetic #107 cases: thread credits, a multi-font release and moderated posts.
     games.add(ForumThread(tid=tid, fid=39, sortid=9, displayorder=-2 if tid == 22112 else 0,
         subject='示例', author='test', authorid=3, digest=0, recommends=0, heats=0, views=4))
     games.execute(FORUM_POST.insert(), dict(tid=tid, fid=39, pid=tid+100, first=1, invisible=0))
@@ -333,13 +348,7 @@ def test_migrated_game_examples(games, tid):
     assert work['tid'] == tid and work['authors'] == [{'text': credit}]
     assert work['partitions'][0]['fileVersion'] == ('多版本' if tid == 19430 else '1.2.5')
     assert len(work['files']) == work['total_count'] == 2
-    assert {c['platform'] for c in work['files'][0]['compatibilities']} == {'windows', 'android', 'other'}
-    # Real #107 historical conversion cannot infer these facts. Keep the v1 entry only.
-    for field in ('resourceId', 'source', 'installation', 'stability', 'resourceType', 'dependencies'):
-        del entry[field]
-    publish(games, data, tid=tid)
-    assert manager.refresh(games)['games']
-    assert not projected(manager, 'games')
+    assert {c['platform'] for c in work['files'][0]['compatibilities']} == {'windows', 'macos', 'universal'}
     v1 = json.loads(manager.get_response('games', 'games'))[0]
     assert v1['game_author_names'] == [credit] and v1['game_download_count'] == 2
 
@@ -431,25 +440,50 @@ def test_management_and_old_fields_never_enter_new_work(session, monkeypatch):
         assert work['files'][0]['downloadUrl'] is None
 
 
-def test_game_packages_follow_public_base_coverage_across_entries(games):
+def test_game_patches_are_independent_and_keep_v1_fields(games):
     data = fixture('9-environments')
     base, patch = data['entries']
     base['gameVersions'] = ['modVersion_098x']
-    patch['files'][0]['requiresPackage'] = {'aid': 201}
+    base['files'][1].update(format='self_extracting', compatibilities=[
+        {'gameVersion': 'modVersion_098x', 'platform': 'linux'}])
+    games.get(ForumThread, 20).dateline = NOW - 500
     for aid in (201, 202, 203):
-        attach(games, aid, 1, tid=20)
+        attach(games, aid, 1, tid=20, uploaded=0 if aid == 203 else NOW - 1)
     publish(games, data, tid=20)
     manager = SnapshotCache()
     assert manager.refresh(games)['games']
     main_work, fix = projected(manager, 'games')
-    assert main_work['gameVersions'] == fix['gameVersions'] == ['modVersion_098x']
-    assert len(fix['files'][0]['compatibilities']) == 2
-    del patch['files'][0]['requiresPackage']
-    publish(games, data, tid=20)
-    assert manager.refresh(games)['games']
-    assert projected(manager, 'games') == [main_work]
+    assert main_work['gameVersions'] == ['modVersion_098x'] and fix['gameVersions'] == patch['gameVersions']
+    assert main_work['updateDate'] == NOW - 1 and fix['updateDate'] == NOW - 500
+    assert len(main_work['files'][0]['compatibilities']) == 2
     games.delete(games.get(ForumAttachment, 201))
     games.commit()
     assert manager.refresh(games)['games']
-    assert not projected(manager, 'games')
-    assert not json.loads(manager.get_references())
+    remaining, same_fix = projected(manager, 'games')
+    assert same_fix == fix and [f['aid'] for f in remaining['files']] == [202]
+    legacy, = json.loads(manager.get_response('games', 'games'))[0]['game_releases']
+    assert legacy['attachment_id'] == 202 and legacy['package_type'] == 'self_extracting'
+    assert not legacy['is_full_game'] and legacy['platform'] == 'linux'
+    assert manager.get_references() == b'[]'
+
+
+@pytest.mark.parametrize('sortid, missing', [(2, 'nameEn'), (2, 'sourceUrl'), (3, 'nameEn'),
+                                            (3, 'sourceUrl'), (3, 'translators')])
+def test_mod_source_gaps_excluded_from_v2_and_references(session, sortid, missing):
+    data = fixture('2-hidden' if sortid == 2 else '3-mixed')
+    main_entry = data['entries'][0]
+    data['entries'] = [main_entry]
+    if sortid == 2:
+        del main_entry['translators']
+    for file in main_entry['files']:
+        attach(session, file['aid'], 3, tid=sortid)
+    publish(session, data, tid=sortid)
+    manager = SnapshotCache()
+    assert manager.refresh(session)['mods']
+    work, = projected(manager)
+    assert work['sourceUrl'] and work['nameEn']
+    assert bool(work['translators']) == (sortid == 3)
+    del main_entry[missing]
+    publish(session, data, tid=sortid)
+    assert manager.refresh(session)['mods']
+    assert not projected(manager) and manager.get_references() == b'[]'

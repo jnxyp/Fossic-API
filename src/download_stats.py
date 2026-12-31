@@ -75,10 +75,6 @@ def initialize_extensions(connection):
     connection.execute("""INSERT INTO mod_download_owners
         SELECT tid, attachment_id, 'main', 'assigned', last_observed_at
         FROM mod_download_attachments WHERE true ON CONFLICT(tid,attachment_id) DO NOTHING""")
-    connection.execute("""CREATE TABLE IF NOT EXISTS release_entry_updates (
-        kind TEXT NOT NULL CHECK(kind IN ('mod','game')), tid INTEGER NOT NULL,
-        entry_key TEXT NOT NULL, first_seen_at INTEGER NOT NULL, auto_update_at INTEGER,
-        PRIMARY KEY(kind,tid,entry_key))""")
     connection.execute("""CREATE TABLE IF NOT EXISTS release_download_transfers (
         transfer_id TEXT PRIMARY KEY NOT NULL, tid INTEGER NOT NULL CHECK(tid>0),
         batch TEXT NOT NULL, token TEXT NOT NULL, source_kind TEXT NOT NULL,
@@ -256,7 +252,7 @@ class DownloadStatsStore:
             yield from connection.execute(
                 f'SELECT * FROM {table} WHERE tid IN ({placeholders})', batch)
 
-    def apply_observations(self, connection, observations, *, now: int, kind=None, new_files=None):
+    def apply_observations(self, connection, observations, *, now: int, kind=None):
         """One authoritative batch per kind. Legacy Mod callers receive per-tid R."""
         legacy = kind is None and (not observations or not isinstance(observations[0], ThreadObservation))
         if kind is None:
@@ -327,8 +323,6 @@ class DownloadStatsStore:
                     continue
                 checked_count(count)
                 current[tid, aid] = count
-                if previous is None and new_files is not None:
-                    new_files.add((tid, aid))
                 old = previous['counted_download_count'] if previous else 0
                 delta = max(0, count - old)
                 total = checked_count(total + delta)
