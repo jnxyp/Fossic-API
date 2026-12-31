@@ -347,8 +347,6 @@ def test_migrated_game_examples(games, tid):
 @pytest.mark.parametrize('sql', [
     'UPDATE pre_forum_attachment_7 SET price=1',
     'UPDATE pre_forum_attachment_7 SET readperm=20',
-    "UPDATE pre_forum_forumfield SET getattachperm='17'",
-    'UPDATE pre_common_usergroup_field SET allowgetattach=0',
 ])
 def test_download_acl_is_not_a_support_filter(session, sql):
     data = fixture('1-main')
@@ -362,6 +360,37 @@ def test_download_acl_is_not_a_support_filter(session, sql):
     work, = projected(manager)
     assert work['allowDirectDownload'] and work['files'][0]['downloadUrl'] is None
     assert work['total_count'] == 9
+
+
+@pytest.mark.parametrize('sql', [
+    "UPDATE pre_forum_forumfield SET getattachperm='17' WHERE fid=71",
+    'UPDATE pre_common_usergroup_field SET allowgetattach=0 WHERE groupid=7',
+])
+def test_readable_mod_keeps_link_when_guests_cannot_download(session, sql):
+    assert session.get(ForumThread, 4).fid == 71
+    session.execute(text(sql))
+    data = fixture('1-main')
+    data['entries'][0]['allowDirectDownload'] = True
+    attach(session, 101, 9, tid=4)
+    publish(session, data, tid=4)
+    manager = SnapshotCache()
+    assert manager.refresh(session)['mods']
+    work, = projected(manager, full=True)
+    assert work['tid'] == 4
+    assert work['files'][0]['downloadUrl'].endswith('action=moddownload&aid=101')
+
+
+def test_legacy_and_uid_author_mods_refresh_together(session):
+    session.execute(MEMBER.insert(), dict(uid=2, username='小星', status=0))
+    attach(session, 101, 9, tid=4)
+    publish(session, fixture('1-main'), tid=4)
+    manager = SnapshotCache()
+    assert manager.refresh(session)['mods']
+    mods = {m['thread_meta']['tid']: m for m in json.loads(manager.get_response('mods', 'mods_all'))}
+    assert mods[1]['mod_id'] == 'example'
+    assert mods[4]['mod_author_names'][0] == '小星'
+    work, = projected(manager, full=True)
+    assert work['authors'][0] == dict(uid=2, username='小星', available=True, note='当前维护者')
 
 
 def test_unselected_versions_excluded_without_losing_ledger_or_reviving_v1(session):

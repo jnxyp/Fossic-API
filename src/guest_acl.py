@@ -26,12 +26,11 @@ class GuestACL:
     forums: dict
     access: int
     visit: bool
-    download: bool
 
-    def allows_link(self, thread):
-        groups = self.forums[thread.fid]['getattachperm']
-        allowed = '7' in groups.split('\t') if groups else self.download
-        return allowed and thread.price == 0 and thread.readperm == 0
+    @staticmethod
+    def allows_link(thread):
+        # Discuz checks the actual visitor's download rights when the link is opened.
+        return thread.price == 0 and thread.readperm == 0
 
     def allows(self, fid, readperm, price, special):
         if not self.visit or readperm > self.access or (price > 0 and special == 0):
@@ -67,15 +66,15 @@ def guest_acl(session):
     # One small forum metadata query, not one query per Mod/ancestor.
     forums = session.execute(text("""
         SELECT f.fid,f.fup,f.type,f.status,ff.fid AS field_fid,
-               ff.threadsorts,ff.password,ff.viewperm,ff.formulaperm,ff.price,ff.redirect,ff.getattachperm
+               ff.threadsorts,ff.password,ff.viewperm,ff.formulaperm,ff.price,ff.redirect
         FROM pre_forum_forum f LEFT JOIN pre_forum_forumfield ff ON ff.fid=f.fid
     """)).mappings().all()
     by_fid = {row['fid']: dict(row, sorts=enabled_sorts(row['threadsorts'])) for row in forums}
-    access, visit, download = session.execute(text("""
-        SELECT gf.readaccess,g.allowvisit,gf.allowgetattach FROM pre_common_usergroup_field gf
+    access, visit = session.execute(text("""
+        SELECT gf.readaccess,g.allowvisit FROM pre_common_usergroup_field gf
         JOIN pre_common_usergroup g ON g.groupid=gf.groupid WHERE gf.groupid=7
     """)).one()
-    return GuestACL(by_fid, access, visit > 0, download > 0)
+    return GuestACL(by_fid, access, visit > 0)
 
 
 def public_option(option: ForumTypeOption, value: ForumTypeOptionVar, now: int) -> bool:
