@@ -46,7 +46,6 @@
         "modVersion_098x",
         "modVersion_0985x"
       ],
-      "updateMode": "auto",
       "modId": "Atlas",
       "description": "中文\n\n第二段 <文本> & \\n",
       "modType": "utility",
@@ -108,7 +107,6 @@
         "modVersion_098x",
         "modVersion_0985x"
       ],
-      "updateMode": "auto",
       "modId": "addon",
       "description": "中文\n\n第二段 <文本> & \\n",
       "modType": "utility",

@@ -63,7 +63,6 @@
         "modVersion_098x",
         "modVersion_0985x"
       ],
-      "updateMode": "manual",
       "modId": "Atlas",
       "description": "中文\n\n第二段 <文本> & \\n",
       "modType": "utility",
@@ -90,7 +89,6 @@
       ],
       "nameEn": "Atlas",
       "sourceUrl": "https://example.org/atlas",
-      "authorization": "允许转载",
       "updateDate": "2026-12-01"
     },
     {
@@ -142,7 +140,6 @@
         "modVersion_098x",
         "modVersion_0985x"
       ],
-      "updateMode": "auto",
       "modId": "atlas",
       "description": "中文\n\n第二段 <文本> & \\n",
       "modType": "utility",
@@ -204,7 +201,6 @@
         "modVersion_098x",
         "modVersion_0985x"
       ],
-      "updateMode": "auto",
       "modId": "Atlas2",
       "description": "中文\n\n第二段 <文本> & \\n",
       "modType": "utility",

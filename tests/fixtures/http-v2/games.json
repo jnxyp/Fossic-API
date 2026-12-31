@@ -3,9 +3,6 @@
     "tid": 20,
     "entryKey": "main",
     "name": "游戏资源",
-    "nameEn": null,
-    "source": "original",
-    "language": "zh-Hans",
     "gameVersions": [
       "modVersion_098x",
       "modVersion_0985x"
@@ -15,10 +12,6 @@
     "title": "游戏 (中文) \"测试\"",
     "threadUrl": "https://www.fossic.org/thread-20-1-1.html",
     "entryUrl": "https://www.fossic.org/thread-20-1-1.html#entry-main",
-    "description": null,
-    "notes": null,
-    "sourceUrl": null,
-    "authorization": null,
     "authors": [
       {
         "uid": 2,
@@ -37,25 +30,6 @@
         "note": "模拟失效账号"
       }
     ],
-    "translators": [],
-    "dependencies": [],
-    "conflicts": [
-      {
-        "refId": "Other",
-        "note": "仅旧版"
-      },
-      {
-        "text": "手填名称",
-        "note": "不推断链接"
-      }
-    ],
-    "aiDeclaration": {
-      "status": "undeclared",
-      "code": "undeclared",
-      "art": "undeclared",
-      "audio": "undeclared",
-      "text": "undeclared"
-    },
     "allowDirectDownload": true,
     "updateDate": 1799999700,
     "indexedAt": null,
@@ -73,10 +47,9 @@
         "gameVersion": "modVersion_0985x",
         "label": "0.985",
         "aids": [
-          201,
-          202
+          201
         ],
-        "fileVersion": "多版本"
+        "fileVersion": "1.2.5"
       }
     ],
     "current_count": 3,
@@ -85,24 +58,12 @@
     "views": 100,
     "replies": 0,
     "rating": null,
-    "resourceId": "Game.98",
-    "resourceType": "base",
-    "stability": "stable",
-    "installation": {
-      "method": "standalone",
-      "launch": "start",
-      "scope": "游戏目录",
-      "restore": "保留原目录",
-      "network": "离线",
-      "outsideWrites": "无"
-    },
     "files": [
       {
         "aid": 201,
-        "hidden": false,
+        "hidden": true,
         "fileVersion": "1.2.5",
         "displayName": "完整包",
-        "notes": null,
         "gameVersions": [
           "modVersion_0985x",
           "modVersion_098x"
@@ -115,46 +76,27 @@
         "language": "zh-Hans",
         "format": "zip",
         "purpose": "full",
-        "requiresPackage": null,
         "compatibilities": [
           {
             "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "windows",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "windows"
           },
           {
             "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "android",
-            "arch": "arm64",
-            "jdk": "unknown",
-            "bundledRuntime": "unknown",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "macos"
           },
           {
             "gameVersion": "modVersion_0985x",
-            "build": "0.985-RC10",
-            "platform": "other",
-            "platformNote": "自定义平台",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "universal"
           }
         ]
       },
       {
         "aid": 202,
-        "hidden": true,
+        "hidden": false,
         "fileVersion": "1.3",
-        "displayName": "附加包",
-        "notes": null,
+        "displayName": "补丁",
         "gameVersions": [
-          "modVersion_0985x",
           "modVersion_098x"
         ],
         "fileName": "new.zip",
@@ -163,39 +105,12 @@
         "downloadCount": 2,
         "downloadUrl": "https://www.fossic.org/forum.php?mod=misc&action=gamedownload&aid=202",
         "language": "zh-Hans",
-        "format": "zip",
-        "purpose": "addon",
-        "requiresPackage": {
-          "aid": 201
-        },
+        "format": "self_extracting",
+        "purpose": "patch",
         "compatibilities": [
           {
             "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "windows",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
-          },
-          {
-            "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "android",
-            "arch": "arm64",
-            "jdk": "unknown",
-            "bundledRuntime": "unknown",
-            "translationLimit": "需匹配同版汉化"
-          },
-          {
-            "gameVersion": "modVersion_0985x",
-            "build": "0.985-RC10",
-            "platform": "other",
-            "platformNote": "自定义平台",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "linux"
           }
         ]
       }
@@ -205,9 +120,6 @@
     "tid": 20,
     "entryKey": "fix",
     "name": "兼容包",
-    "nameEn": null,
-    "source": "original",
-    "language": "zh-Hans",
     "gameVersions": [
       "modVersion_098x",
       "modVersion_0985x"
@@ -217,49 +129,9 @@
     "title": "游戏 (中文) \"测试\"",
     "threadUrl": "https://www.fossic.org/thread-20-1-1.html",
     "entryUrl": "https://www.fossic.org/thread-20-1-1.html#entry-fix",
-    "description": null,
-    "notes": null,
-    "sourceUrl": null,
-    "authorization": null,
-    "authors": [
-      {
-        "uid": 2,
-        "username": "小星",
-        "available": true,
-        "note": "当前维护者"
-      },
-      {
-        "text": "外部作者",
-        "note": "原作者"
-      },
-      {
-        "uid": 4000000000,
-        "username": "用户已不可用（UID 4000000000）",
-        "available": false,
-        "note": "模拟失效账号"
-      }
-    ],
-    "translators": [],
-    "dependencies": null,
-    "conflicts": [
-      {
-        "refId": "Other",
-        "note": "仅旧版"
-      },
-      {
-        "text": "手填名称",
-        "note": "不推断链接"
-      }
-    ],
-    "aiDeclaration": {
-      "status": "no",
-      "code": "none",
-      "art": "none",
-      "audio": "none",
-      "text": "none"
-    },
+    "authors": [],
     "allowDirectDownload": false,
-    "updateDate": 1799999700,
+    "updateDate": 1709136000,
     "indexedAt": null,
     "partitions": [
       {
@@ -285,24 +157,12 @@
     "views": 100,
     "replies": 0,
     "rating": null,
-    "resourceId": "Game.98-fix",
-    "resourceType": "patch",
-    "stability": "stable",
-    "installation": {
-      "method": "overwrite",
-      "launch": "start",
-      "scope": "游戏目录",
-      "restore": "保留原目录",
-      "network": "离线",
-      "outsideWrites": "无"
-    },
     "files": [
       {
         "aid": 203,
         "hidden": false,
         "fileVersion": "1.2.5",
         "displayName": "兼容补丁",
-        "notes": null,
         "gameVersions": [
           "modVersion_0985x",
           "modVersion_098x"
@@ -315,38 +175,18 @@
         "language": "zh-Hans",
         "format": "zip",
         "purpose": "patch",
-        "requiresPackage": {
-          "name": "外部主包",
-          "version": "2.0"
-        },
         "compatibilities": [
           {
             "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "windows",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "windows"
           },
           {
             "gameVersion": "modVersion_098x",
-            "build": "0.98a-RC8",
-            "platform": "android",
-            "arch": "arm64",
-            "jdk": "unknown",
-            "bundledRuntime": "unknown",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "macos"
           },
           {
             "gameVersion": "modVersion_0985x",
-            "build": "0.985-RC10",
-            "platform": "other",
-            "platformNote": "自定义平台",
-            "arch": "x86_64",
-            "jdk": "17",
-            "bundledRuntime": "yes",
-            "translationLimit": "需匹配同版汉化"
+            "platform": "universal"
           }
         ]
       }

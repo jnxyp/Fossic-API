@@ -11,6 +11,6 @@ score = log10(1 + T_entry) + 5 * max(0, 1 - age / 1296000)^2
 
 ## 日期规则
 
-- 新作品默认使用本项最新有效附件的上传 Unix 秒。迁移的 `updateDate` 是原 `modUpdateDate` 基线，日期按 UTC+8 零点解释。v1 无映射帖优先旧日期，缺失时用发帖时间。
-- `release_entry_updates` 以类别、tid、作品键保存首轮观测时间和自动日期。后续只有本项首次观测之后上传的新包才能推进自动日期。补录旧包、删除文件、改名、重排、其他项更新、UID 昵称与备注、依赖和冲突、直链及跟随设置均不重置日期。`updateMode=manual` 以本项显式 `updateDate` 为准，恢复自动后读取自动时间。
+- Mod 与游戏作品共用 `updateDate` 规则。非空值必须是有效的 `YYYY-MM-DD`，按 UTC+8 零点解释，优先于附件时间。省略或空串时，每轮使用本作品当前有效首帖附件（含折叠项）中最新的 `dateline`，无可用上传时间时取帖子 `dateline`。两者都缺失时返回 null。v2 输出 Unix 秒。
+- 附件移除或转给其他作品会改变自动日期；改名、改署名或其他作品独立更新不影响本项。v1 的 `mod_update_date` 取主项时间；旧映射帖仍优先使用原日期，无映射且无日期时取发帖时间。
 - `entry_stats` 内部快照的 `update_at`、`indexed_at`、`recommendation_score` 分别表示更新时间、首次正式收录及推荐分。客户端不应从当前可见附件重复计算。计算时间复用 `/status` 的 `cache.mods.last_updated`，默认每 300 秒刷新。编码、评分或对账失败时事务回滚，保留旧快照。

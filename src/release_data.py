@@ -1,7 +1,6 @@
 """Discuz releaseData v1: validate persisted grants on read, resolve follows only on write.
 
-The bundled schema is the unmodified Discuz export. As in FossicReleaseData,
-use its fixed shape vocabulary and implement the conditionals/domain rules below.
+Use the bundled Discuz schema for shape validation and implement the conditionals/domain rules below.
 """
 from __future__ import annotations
 
@@ -29,6 +28,7 @@ LEGACY_DEPENDENCY_IDS = frozenset({
     'lw_lazylib', 'shaderLib', 'MagicLib', 'lunalib', 'nexerelin', 'BoxUtil',
     'MixinLib', 'ctb_animation', 'self_UIUtil',
 })
+_LEGACY_PLATFORMS = {'android', 'other', 'unknown'}
 _SOURCES = {1: 'original', 2: 'repost', 3: 'translation', 9: None}
 _Object = dict[str, Any]
 _Filter = Callable[[str], str]
@@ -187,13 +187,15 @@ def _text(value: str, rule: _Object, path: str, mode: str) -> None:
     if 'pattern' in rule:
         _check(re.search(rule['pattern'], value) is not None, f'{path} invalid format')
     if 'enum' in rule:
-        historical = mode == 'migration' and path.endswith('.status') and value == 'undeclared'
+        historical = mode == 'migration' and (
+            (path.endswith('.status') and value == 'undeclared') or
+            (path.endswith('.platform') and value in _LEGACY_PLATFORMS))
         _check(value in rule['enum'] or historical, f'{path} invalid choice')
     if 'not' in rule:
         _check(value not in rule['not']['enum'], f'{path} reserved')
     if rule.get('format') == 'uri':
         _check(_http_url(value), f'{path} invalid HTTP URL')
-    elif rule.get('format') == 'date':
+    elif path.endswith('.updateDate') and value:
         try:
             parsed = date.fromisoformat(value)
         except ValueError:
@@ -202,9 +204,8 @@ def _text(value: str, rule: _Object, path: str, mode: str) -> None:
 
 
 # #107 stores incomplete historical facts, never placeholders for missing metadata.
-_MIGRATION_OPTIONAL = {'dependencies', 'authors', 'translators', 'gameVersions', 'name',
-                       'description', 'modType', 'language', 'safeRemoval', 'resourceType',
-                       'stability', 'installation'}
+_MIGRATION_OPTIONAL = {'dependencies', 'authors', 'gameVersions', 'name', 'description',
+                       'modType', 'language', 'safeRemoval'}
 
 
 def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter | None) -> Any:
@@ -223,10 +224,10 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
     if kind == 'object':
         _check(isinstance(value, dict), f'{path} expected object')
         for key in rule['required']:
-            if mode != 'strict' and key in ('modId', 'resourceId'):
+            if mode != 'strict' and key == 'modId':
                 continue
             if (mode == 'migration' and re.fullmatch(r'\$\.entries\[\d+\]', path)
-                    and (key in _MIGRATION_OPTIONAL or (key == 'source' and 'resourceId' in rule['properties']))):
+                    and key in _MIGRATION_OPTIONAL):
                 continue
             _check(key in value, f'{path}.{key} missing')
         for key, item in value.items():
@@ -241,6 +242,16 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
             return value
         for i, item in enumerate(value):
             value[i] = _shape(item, rule['items'], mode, f'{path}[{i}]', text_filter)
+        if rule.get('uniqueItems') and path.endswith('.compatibilities'):
+            targets = {(env['gameVersion'], env['platform']) for env in value}
+            _check(len(targets) == len(value), 'duplicate environment')
+            if mode == 'migration':
+                # Distinct old platforms can collapse to the same version/platform pair.
+                for env in value:
+                    if env['platform'] in _LEGACY_PLATFORMS:
+                        env['platform'] = 'universal'
+                return list({(env['gameVersion'], env['platform']): env for env in value}.values())
+            return value
         if rule.get('uniqueItems'):
             _check(len(set(value)) == len(value), f'{path} duplicate')
     elif kind == 'integer':
@@ -259,80 +270,47 @@ def _shape(value: Any, rule: _Object, mode: str, path: str, text_filter: _Filter
 
 
 def _entry_rules(entry: _Object, i: int, sortid: int, mode: str) -> None:
-    if mode == 'migration':
-        entry.setdefault('authors', [])
-        entry.setdefault('gameVersions', [])
     game = sortid == 9
+    if mode == 'migration':
+        entry.setdefault('gameVersions', [])
+    if game or mode == 'migration':
+        entry.setdefault('authors', [])
     _check((i == 0) == (entry['entryKey'] == 'main'), 'invalid primary')
     if i == 0:
         _check(game or entry['source'] == _SOURCES[sortid], 'primary source')
-        _check(not entry['followMainAi'] and not entry['followMainDirectDownload'], 'main cannot follow')
+        _check(not entry.get('followMainAi') and not entry['followMainDirectDownload'], 'main cannot follow')
+    if game:
+        return
     ai = entry['aiDeclaration']
     used = any(ai[k] != 'none' for k in ('code', 'art', 'audio', 'text'))
     _check((ai['status'] == 'yes') == used, 'inconsistent AI declaration')
-    _check(entry['updateMode'] != 'manual' or 'updateDate' in entry, 'manual date missing')
-    if mode != 'migration' and entry['source'] != 'original':
-        _check('sourceUrl' in entry and 'authorization' in entry and (game or 'nameEn' in entry),
-               'source, authorization or English name missing')
+    if entry['source'] == 'original':
+        entry.pop('sourceUrl', None)
+    elif mode != 'migration':
+        _check('sourceUrl' in entry and 'nameEn' in entry, 'source URL or English name missing')
     if entry.get('source') == 'translation':
         _check((mode == 'migration' and 'translators' not in entry) or bool(entry.get('translators')),
                'missing translator')
-    if not game and 'modType' in entry and 'safeRemoval' in entry:
+    if 'modType' in entry and 'safeRemoval' in entry:
         _check((entry['modType'] != 'utility' or entry['safeRemoval']) and
                (entry['modType'] != 'misc' or not entry['safeRemoval']), 'unsafe category')
 
 
-_Environment = tuple[str, str, str, str, str, str]
-
-
-def _environments(file: _Object) -> set[_Environment]:
-    targets: set[_Environment] = set()
-    for env in file['compatibilities']:
-        _check((env['platform'] == 'other') == ('platformNote' in env), 'invalid platform note')
-        version, build = env['gameVersion'], env['build']
-        _check(build not in BUILDS or BUILDS[build] == version, 'build mismatch')
-        target = (version, build, env['platform'], env.get('platformNote', ''), env['arch'], env['jdk'])
-        _check(target not in targets, 'duplicate environment')
-        targets.add(target)
-    return targets
-
-
-_Targets = dict[int, set[_Environment]]
-
-
-def _entry_files(entry: _Object, game: bool, mode: str) -> tuple[dict[int, _Object], _Targets]:
-    files: dict[int, _Object] = {}
-    targets: _Targets = {}
+def _entry_files(entry: _Object, game: bool, mode: str) -> set[int]:
+    aids: set[int] = set()
     covered: set[str] = set()
     for file in entry['files']:
         aid = file['aid']
-        _check(aid not in files, 'duplicate aid')
-        files[aid] = file
+        _check(aid not in aids, 'duplicate aid')
+        aids.add(aid)
         file.setdefault('hidden', False)
         if game:
-            targets[aid] = _environments(file)
-            covered.update(target[0] for target in targets[aid])
+            covered.update(env['gameVersion'] for env in file['compatibilities'])
         else:
             covered.update(file['gameVersions'])
     _check(mode == 'migration' or covered.issubset(entry['gameVersions']), 'unselected game version')
     _check(mode != 'strict' or covered.issuperset(entry['gameVersions']), 'empty partition')
-    return files, targets
-
-
-def _packages(entry: _Object, files: dict[int, _Object], targets: _Targets, mode: str) -> None:
-    for file in entry['files']:
-        aid = file['aid']
-        package = file.get('requiresPackage')
-        if mode == 'migration' and file['purpose'] == 'patch' and not package:
-            continue
-        _check((file['purpose'] in ('addon', 'patch')) == bool(package), 'package dependency')
-        if not package or 'aid' not in package:
-            continue
-        base = package['aid']
-        _check(base in files and base != aid and files[base]['purpose'] in ('full', 'tool', 'patch'),
-               'invalid base package')
-        _check(file['purpose'] != 'patch' or files[base]['purpose'] != 'patch', 'patch cycle')
-        _check(targets[aid] <= targets[base], 'base environment mismatch')
+    return aids
 
 
 def _references(entry: _Object, field: str, own_id: str | None) -> set[str]:
@@ -351,24 +329,23 @@ def _validate(data: Any, sortid: int, mode: str, text_filter: _Filter | None = N
     _check(type(sortid) is int and sortid in _SOURCES and mode in ('strict', 'draft', 'migration'),
            'invalid context')
     game = sortid == 9
-    field = 'resourceId' if game else 'modId'
     properties = _SCHEMA['properties']
     entries_rule = properties['entries']['oneOf'][int(game)].copy()
     item_rule = entries_rule.pop('items')
     _shape(data, {**_SCHEMA, 'properties': {**properties, 'entries': entries_rule}}, mode, '$', text_filter)
     entries: dict[str, _Object] = {}
     graph: dict[str, set[str]] = {}
-    files: dict[int, _Object] = {}
-    targets: _Targets = {}
-    packages: dict[str, tuple[dict[int, _Object], _Targets]] = {}
+    aids: set[int] = set()
     for i, entry in enumerate(data['entries']):
         try:
             _shape(entry, item_rule, mode, f'$.entries[{i}]', text_filter)
             _entry_rules(entry, i, sortid, mode)
-            local_files, local_targets = _entry_files(entry, game, mode)
-            own_id = entry.get(field)
-            edges = _references(entry, 'dependencies', own_id)
-            _references(entry, 'conflicts', own_id)
+            local_aids = _entry_files(entry, game, mode)
+            own_id = entry.get('modId')
+            edges = set()
+            if not game:
+                edges = _references(entry, 'dependencies', own_id)
+                _references(entry, 'conflicts', own_id)
         except ReleaseDataError as error:
             if conflicts is None:
                 raise
@@ -379,40 +356,12 @@ def _validate(data: Any, sortid: int, mode: str, text_filter: _Filter | None = N
         _check(key not in entries, 'duplicate entryKey')
         entries[key] = entry
         if own_id is not None:
-            _check(own_id not in graph, f'duplicate {field}')
+            _check(own_id not in graph, 'duplicate modId')
             graph[own_id] = edges
-        if game:
-            packages[key] = local_files, local_targets
-        for aid, file in local_files.items():
-            if conflicts is not None and aid in conflicts:
-                continue
-            _check(aid not in files, 'duplicate aid')
-            files[aid] = file
-            if game:
-                targets[aid] = local_targets[aid]
-
-    # A shared base can satisfy its own entry, never another entry. Dropping
-    # an invalid package can invalidate dependents already checked in this pass.
-    while game:
-        removed = False
-        for key, entry in list(entries.items()):
-            local_files, local_targets = packages[key]
-            try:
-                _packages(entry, files | local_files, targets | local_targets, mode)
-            except ReleaseDataError as error:
-                if conflicts is None:
-                    raise
-                if issues is not None:
-                    issues.append(f'{key} {error}')
-                for aid in local_files:
-                    files.pop(aid, None)
-                    targets.pop(aid, None)
-                if field in entry:
-                    del graph[entry[field]]
-                del entries[key]
-                removed = True
-        if not removed:
-            break
+        if conflicts is not None:
+            local_aids -= conflicts
+        _check(aids.isdisjoint(local_aids), 'duplicate aid')
+        aids.update(local_aids)
     try:
         TopologicalSorter(graph).prepare()
     except CycleError:
@@ -436,8 +385,6 @@ def conflicting_aids(entries: list[Any]) -> set[int]:
             return
         _check(depth <= MAX_DEPTH, f'file depth > {MAX_DEPTH}')
         for key, value in node.items() if isinstance(node, dict) else enumerate(node):
-            if key == 'requiresPackage':  # References never claim ownership.
-                continue
             if key == 'aid':
                 aid = float(value) if isinstance(value, str) and _NUMERIC.fullmatch(value) else value
                 if type(aid) in (int, float) and 1 <= aid <= 4294967295 and int(aid) == aid:
@@ -504,7 +451,7 @@ def normalize(raw: str | bytes, sortid: int, mode: str = 'strict',
         _validate(data, sortid, mode, text_filter)
     main = data['entries'][0]
     for entry in data['entries']:
-        if entry['followMainAi']:
+        if entry.get('followMainAi'):
             entry['aiDeclaration'] = main['aiDeclaration'].copy()
         if entry['followMainDirectDownload']:
             entry['allowDirectDownload'] = main['allowDirectDownload']

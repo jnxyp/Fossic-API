@@ -13,6 +13,8 @@ Release 补充可空 `file_name`、`file_size`（字节）、`download_url`。�
 - 08:25:05 UTC 启动刷新完成，公网新字段及本地 Index 真实数据的桌面/触屏展开验证通过。与部署前快照相比，原有字段仅 25 项下载计数、5 项浏览计数增长，无意外字段变化或条目缺失。日志观察窗口无 ERROR/CRITICAL。
 - 未部署 Index 静态站点；未请求实际文件下载。API 文件信息来自数据库，无法保证远端对象存在；最终权限及下载由论坛处理。
 
+`GET /v2/mods` 按 `(tid, entryKey)` 展开 `entries[]`。作品有独立的 `description`、作者、AI 声明、直链开关与[更新日期](mod-recommendation.md#日期规则)。`source=original` 不要求英文名、来源链接或译者；`repost` 要求 `nameEn` 和 `sourceUrl`；`translation` 另需至少一名译者。未填写的译者列表输出 `[]`，署名的 `note` 保留。`dependencies`、`conflicts` 的 `refId` 按大小写匹配 `/v2/references` 中的 Mod `id`。文件用 `displayName` 展示，`fileVersion` 取保存的 `version`，同一文件可支持多个 `gameVersions`。
+
 `GET /mods` 仅返回可表达的主项，默认版块 46/60/78，`include_modding=true` 额外包含 71。仅旧格式使用 `modReleaseVersion`；有 `releaseData` 时按主项支持文件的自身版本输出 `mod_version`，不同版本标「多版本」，没有支持文件则为空字符串。缺少英文名时 `mod_name_en` 为空字符串。折叠文件不进入 v1 下载列表，仍计入累计。公开条件及切写见[列表说明](../readme.md#公开列表与缓存)，逐作品数据与样例见 [v2 契约](../tests/fixtures/http-v2/README.md)。
 
 示例（游戏版本选项以数据库当前定义为准）：
